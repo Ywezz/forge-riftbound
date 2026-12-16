@@ -25,12 +25,13 @@ sw.js             service worker (hors ligne). Changer CACHE ("forge-vN") quand 
 data/cards.json   cartes brutes de l'API Riftcodex (généré, ne pas éditer à la main)
 data/meta.json    statistiques de tournoi (généré par build_meta.py)
 data/decks/       decklists de tournoi en entrée (format décrit en tête de build_meta.py)
+pipeline/fetch_decks.py  decklists via l'API TopDeck.gg (secret TOPDECK_API_KEY), un fichier data/decks/topdeck_<date>_<TID>.json par tournoi
 pipeline/add_deck.py   saisie manuelle des decklists (texte → JSON vérifié, noms de cartes canoniques) ; --verifier revérifie data/decks/
 pipeline/         scripts Python, bibliothèque standard uniquement pour l'instant
-.github/workflows/update-data.yml   tourne chaque jour : fetch_cards.py puis build_meta.py, et commit data/
+.github/workflows/update-data.yml   tourne chaque jour : fetch_cards.py, fetch_decks.py puis build_meta.py, et commit data/
 ```
 
-Flux : API Riftcodex → `fetch_cards.py` → `data/cards.json` ; decklists → `build_meta.py` → `data/meta.json` ; l'appli lit les deux. Si un champ `score` existe pour une carte dans `meta.json`, l'appli l'utilise à la place du taux d'inclusion.
+Flux : API Riftcodex → `fetch_cards.py` → `data/cards.json` ; API TopDeck.gg → `fetch_decks.py` (+ saisie manuelle `add_deck.py`) → `data/decks/` → `build_meta.py` → `data/meta.json` ; l'appli lit les deux. Si un champ `score` existe pour une carte dans `meta.json`, l'appli l'utilise à la place du taux d'inclusion.
 
 ## Points d'attention
 
@@ -39,7 +40,9 @@ Flux : API Riftcodex → `fetch_cards.py` → `data/cards.json` ; decklists → 
 - **Règles de construction** (règle 103 des règles officielles) : 1 Légende, deck principal de 40 cartes dont le Champion choisi (tag correspondant à la Légende), 3 exemplaires maximum par nom, cartes dans les domaines de la Légende, cartes Signature seulement avec leur Légende, 12 runes, 3 champs de bataille différents.
 - Le texte des cartes est en anglais ; l'interface est en français.
 - Le robot GitHub commit `data/` chaque jour : faire `git pull` avant de commencer et avant de pousser.
-- **Source des decklists** : RiftDecks.com refuse la récupération automatique par les services concurrents et bloque les robots IA (robots.txt) : ne pas la récupérer automatiquement. Saisie manuelle via `add_deck.py` en attendant ; une demande d'autorisation au site reste possible.
+- **Source des decklists : TopDeck.gg** (API officielle gratuite). Leurs Developer Terms imposent : crédit « Data provided by TopDeck.gg » avec lien visible là où les données apparaissent (`TOPDECK_CREDIT` dans `index.html`), clé secrète (jamais dans le code ni l'appli), aucun usage commercial, minimum de données personnelles (**ne jamais enregistrer de pseudo ni d'identifiant de joueur**), 5 recherches de tournois par minute. L'API attend la clé seule dans `Authorization`, sans « Bearer ».
+- RiftDecks.com refuse la récupération automatique par les services concurrents et bloque les robots IA (robots.txt) : ne pas l'utiliser.
+- Les champs en plus des decks TopDeck (`players`, `top_cut`, `wins`, `win_rate`, `unknown_cards`…) sont décrits en tête de `fetch_decks.py`. Les cartes de la dernière extension peuvent manquer dans Riftcodex : elles sont listées dans `unknown_cards`.
 - Ne pas récupérer de decklists sur un site sans avoir vérifié ses conditions d'utilisation.
 
 ## Tester

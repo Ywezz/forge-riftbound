@@ -247,10 +247,13 @@ def check_deck(deck: dict, book: CardBook) -> tuple[list[str], list[str]]:
     """Vérifie un deck déjà au format JSON. Renvoie (erreurs, avertissements)."""
     errors, warns = [], []
 
+    tolerated = set(deck.get("unknown_cards") or [])  # cartes pas encore dans cards.json (decks TopDeck)
+
     def card_of(name: str, zone: str) -> dict | None:
         c = book.get(name)
         if c is None:
-            errors.append(f"{zone} : carte inconnue « {name} »")
+            if name not in tolerated:
+                errors.append(f"{zone} : carte inconnue « {name} »")
         elif c["name"] != name:
             errors.append(f"{zone} : écrire « {c['name']} » et non « {name} » (sinon les statistiques comptent deux cartes)")
         return c

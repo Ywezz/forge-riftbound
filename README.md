@@ -16,7 +16,7 @@ pipeline/fetch_cards.py    ✅ télécharge les cartes (API Riftcodex)
 pipeline/build_meta.py     🧠 version 0 + TODO : la partie data science
 pipeline/add_deck.py       ✅ saisie manuelle de decklists (texte → JSON vérifié)
 pipeline/modele_deck.txt   modèle de saisie à copier
-pipeline/fetch_decks.py    ⏳ source automatique de decklists à choisir
+pipeline/fetch_decks.py    ✅ decklists de tournoi via l'API TopDeck.gg (chaque jour)
 pipeline/evaluate.py       ⏳ évaluation (« je cache une carte, est-ce qu'il la retrouve ? »)
 .github/workflows/update-data.yml   mise à jour automatique chaque jour
 ```
@@ -30,9 +30,11 @@ pipeline/evaluate.py       ⏳ évaluation (« je cache une carte, est-ce qu'il 
 
 En local : `python -m http.server` dans le dossier, puis ouvre http://localhost:8000.
 
-## Ajouter des decks de tournoi
+## Decks de tournoi
 
-En attendant une source automatique, les decks se saisissent à la main :
+**Automatique : TopDeck.gg.** Chaque jour, le robot récupère les decklists des tournois Riftbound terminés via l'API officielle de [TopDeck.gg](https://topdeck.gg) (`pipeline/fetch_decks.py`, un fichier `data/decks/topdeck_*.json` par tournoi). Conditions de leur API : clé gardée dans le secret GitHub `TOPDECK_API_KEY`, crédit « Data provided by TopDeck.gg » affiché dans l'appli, aucun usage commercial, et aucun pseudo de joueur enregistré. Pour un rattrapage sur une longue période : Actions → « Mise à jour des données » → *Run workflow*, avec par exemple 365 jours.
+
+**À la main**, pour des decks absents de TopDeck :
 
 1. Copie `pipeline/modele_deck.txt` et remplis-le (une carte par ligne, `3 Nom`). Plusieurs decks peuvent se suivre, séparés par `---`.
 2. `python pipeline/add_deck.py mon_fichier.txt` : le script reconnaît les cartes (il propose le bon nom en cas de faute), vérifie les règles de construction et écrit un JSON par deck dans `data/decks/`. Avec `--essai`, il vérifie sans rien écrire.
@@ -60,6 +62,8 @@ Côté appli, la partie qui décide est isolée dans `index.html`, section `4. C
 
 ## Limites connues
 
+- Les cartes de la dernière extension peuvent manquer dans l'API Riftcodex : les decks TopDeck qui les jouent sont gardés, avec ces cartes listées dans `unknown_cards`.
+
 - Les prix sont **estimés selon la rareté** tant que `meta.json` ne contient pas de vrais prix.
 - Sans decklists de tournoi, l'appli construit par heuristique (synergies, rôles, coût), donc ses choix sont moins fiables.
-- Pour la source des decklists, vérifier les conditions d'utilisation des sites avant toute récupération automatique.
+- Decklists : TopDeck.gg (API officielle). RiftDecks.com refuse la récupération automatique. Pour toute autre source, vérifier les conditions d'utilisation des sites avant toute récupération automatique.
