@@ -257,9 +257,15 @@ const domFr = d => DOMAIN_FR[norm(d)] || d;
 const domColor = d => `var(--${norm(d)}, #888)`;
 const dotsHtml = ds => `<span class="dots">${(ds||[]).map(d=>`<i class="dot" title="${esc(domFr(d))}" style="background:${domColor(d)}"></i>`).join("")}</span>`;
 
+/* Map tolérante : retrouve "Vi, Destructive" même si la carte s'appelle "Vi - Destructive". */
+class NameMap extends Map {
+  constructor(entries){ super(entries); this.k=new Map([...this.values()].map(c=>[norm(c.name),c])); }
+  get(n){ return super.get(n) ?? this.k.get(norm(n)); }
+  has(n){ return super.has(n) || this.k.has(norm(n)); }
+}
 /* ---------- État global ---------- */
 const S = {
-  cards: [], byName: new Map(), source: "", meta: null, metaSource: "", demo: false,
+  cards: [], byName: null, source: "", meta: null, metaSource: "", demo: false,
   collection: store.get("collection", {}),          // { "Nom de carte": quantité }
   settings: store.get("settings", {mode:"collection", budget:0, legend:"", champ:"", pivot:""}),
   locked: new Set(store.get("locked", [])),
@@ -269,16 +275,20 @@ const S = {
 const saveCol = () => store.set("collection", S.collection);
 const savePins = () => { store.set("locked",[...S.locked]); store.set("banned",[...S.banned]); };
 const saveSettings = () => store.set("settings", S.settings);
-const owned = name => S.collection[name] || 0;
+const owned = name => S.collection[name] || (S.byName && S.byName.get(name) ? S.collection[S.byName.get(name).name] : 0) || 0;
 
 /* ---------- 2. Chargement des données ---------- */
 // Une carte de l'API Riftcodex → format interne compact.
 function normApi(x){
   const cl=x.classification||{}, at=x.attributes||{}, md=x.metadata||{};
-  return { id:x.id, name:x.name, type:cl.type||"", supertype:cl.supertype||"", rarity:(cl.rarity||"").toLowerCase(),
+  // Les impressions spéciales (art alternatif, overnumbered, signée) ont un suffixe "(…)" dans leur nom :
+  // on le retire pour qu'elles comptent comme la même carte dans la collection.
+  const name = x.name.replace(/\s*\([^()]*\)\s*$/,"");
+  const variant = !!(md.alternate_art||md.overnumbered||md.signature) || name!==x.name;
+  return { id:x.id, name, type:cl.type||"", supertype:cl.supertype||"", rarity:(cl.rarity||"").toLowerCase(),
     domains:cl.domain||[], energy:at.energy, power:at.power, might:at.might,
     text:(x.text&&x.text.plain)||"", tags:x.tags||[], set:(x.set&&x.set.label)||"", setId:(x.set&&x.set.set_id)||"",
-    img:(x.media&&x.media.image_url)||"", signature:!!md.signature, alt:!!(md.alternate_art||md.overnumbered), isNew:!!x.new };
+    img:(x.media&&x.media.image_url)||"", signature:false, alt:variant, isNew:!!x.new };
 }
 // Accepte : liste brute de l'API, {items:[...]}, ou liste déjà normalisée.
 function ingestCards(raw, source){
@@ -286,9 +296,9 @@ function ingestCards(raw, source){
   const list = arr.map(x => x.classification ? normApi(x) : x).filter(c=>c && c.name);
   // Une seule entrée par nom (les versions alternatives comptent comme la même carte).
   const by = new Map();
-  for(const c of list){ const cur=by.get(c.name); if(!cur || (cur.alt && !c.alt)) by.set(c.name,c); }
+  for(const c of list){ const k=norm(c.name), cur=by.get(k); if(!cur || (cur.alt && !c.alt)) by.set(k,c); }
   S.cards=[...by.values()].sort((a,b)=>a.name.localeCompare(b.name));
-  S.byName=by; S.source=source;
+  S.byName=new NameMap(S.cards.map(c=>[c.name,c])); S.source=source;
 }
 async function fetchJson(url, ms=15000){
   const ctl=new AbortController(); const t=setTimeout(()=>ctl.abort(),ms);
@@ -382,7 +392,7 @@ const isBattlefield = c => /battlefield/.test(T(c));
 const isToken = c => /token/.test(T(c));
 const isUnit = c => /\bunit\b/.test(T(c));
 const isChampionUnit = c => isUnit(c) && /champion/.test(T(c));
-const isSignature = c => c.signature || /signature/.test(T(c));
+const isSignature = c => /signature/.test(T(c)) || (c.signature && c.set==="Démo");
 const isMain = c => !isLegend(c)&&!isRune(c)&&!isBattlefield(c)&&!isToken(c) && /unit|spell|gear/.test(T(c));
 function champTags(legend){
   if(legend.tags && legend.tags.length) return legend.tags.map(norm);
@@ -454,7 +464,7 @@ const Cerveau = {
 
   // Score "idéal" d'une carte pour ce deck, indépendamment de la collection.
   scoreCard(c, ctx, arch){
-    const e = arch && arch.cards.find(x=>x.name===c.name);
+    const e = arch && arch.cards.find(x=>norm(x.name)===norm(c.name));
     if(e){
       const s = typeof e.score==="number" ? e.score : 100*e.inclusion;
       return {s, copies: Math.min(MAX_COPIES, Math.max(1, Math.round(e.avg_copies||2))), src:"meta", e};
@@ -577,7 +587,7 @@ const Cerveau = {
   // Explications d'une carte du deck (4 niveaux)
   expliquer(name, deck, ctx){
     const c=S.byName.get(name); const arch=this.archetypeFor(ctx.legend);
-    const e=arch && arch.cards.find(x=>x.name===name);
+    const e=arch && arch.cards.find(x=>norm(x.name)===norm(name));
     const entry=deck.main.find(m=>m.name===name);
     const out={};
     // Chiffres
