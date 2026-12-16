@@ -10,37 +10,60 @@ manifest.webmanifest       pour l'installer sur l'écran d'accueil
 sw.js                      fonctionnement hors ligne
 icon.svg
 data/cards.json            cartes (produit par le pipeline)
-data/meta.json             statistiques de tournoi (produit par le pipeline)
-data/decks/                decklists de tournoi en entrée du pipeline
+data/meta.json             statistiques de tournoi (privé, absent du dépôt public)
+data/decks/                decklists de tournoi (privé, absent du dépôt public)
 pipeline/fetch_cards.py    ✅ télécharge les cartes (API Riftcodex)
 pipeline/build_meta.py     🧠 version 0 + TODO : la partie data science
 pipeline/add_deck.py       ✅ saisie manuelle de decklists (texte → JSON vérifié)
 pipeline/modele_deck.txt   modèle de saisie à copier
-pipeline/fetch_decks.py    ✅ decklists de tournoi via l'API TopDeck.gg (chaque jour)
+pipeline/fetch_decks.py    ✅ decklists de tournoi via l'API TopDeck.gg (lancé par le dépôt privé)
 pipeline/evaluate.py       ⏳ évaluation (« je cache une carte, est-ce qu'il la retrouve ? »)
-.github/workflows/update-data.yml   mise à jour automatique chaque jour
+.github/workflows/update-data.yml   mise à jour automatique des cartes chaque jour
 ```
 
 ## Mise en ligne (GitHub Pages)
 
 1. Crée un dépôt GitHub et envoie-y tout le dossier.
 2. Dans Settings → Pages, choisis « Deploy from a branch », branche `main`, dossier `/ (root)`.
-3. Dans Actions, lance « Mise à jour des données » une première fois (bouton *Run workflow*). Ensuite, elle tourne chaque jour toute seule.
+3. Dans Actions, lance « Mise à jour des cartes » une première fois (bouton *Run workflow*). Ensuite, elle tourne chaque jour toute seule.
 4. Ouvre l'adresse GitHub Pages sur ton téléphone, puis « Ajouter à l'écran d'accueil ».
 
 En local : `python -m http.server` dans le dossier, puis ouvre http://localhost:8000.
 
-## Decks de tournoi
+## Données et conformité
 
-**Automatique : TopDeck.gg.** Chaque jour, le robot récupère les decklists des tournois Riftbound terminés via l'API officielle de [TopDeck.gg](https://topdeck.gg) (`pipeline/fetch_decks.py`, un fichier `data/decks/topdeck_*.json` par tournoi). Conditions de leur API : clé gardée dans le secret GitHub `TOPDECK_API_KEY`, crédit « Data provided by TopDeck.gg » affiché dans l'appli, aucun usage commercial, et aucun pseudo de joueur enregistré. Pour un rattrapage sur une longue période : Actions → « Mise à jour des données » → *Run workflow*, avec par exemple 365 jours.
+**Le code est public, les données de tournoi sont privées.** Les decklists (`data/decks/`) et les statistiques (`data/meta.json`) ne sont jamais publiées dans ce dépôt ni sur GitHub Pages : elles vivent dans un dépôt privé, `forge-data`. L'appli en ligne fonctionne donc sans statistiques de tournoi (par heuristique) ; la version complète tourne en local.
 
-**À la main**, pour des decks absents de TopDeck :
+Pourquoi :
+- **Politique de Riot.** La [politique Riftbound pour les développeurs](https://developer.riotgames.com/policies/riftbound) refuse les applis qui « publient ou conservent des données qui définissent le métagame » (taux de jeu ou de victoire des decks et des cartes). Garder ces statistiques privées, pour un usage personnel, est le choix le plus prudent pour un projet perso.
+- **Source des decklists : [TopDeck.gg](https://topdeck.gg)**, via leur API officielle et gratuite. Leurs conditions sont respectées : clé gardée dans un secret GitHub, crédit « Data provided by TopDeck.gg » affiché dans l'appli dès que leurs données apparaissent, aucun usage commercial, et **aucun pseudo ni identifiant de joueur enregistré** (seulement le classement et le deck).
+- **RiftDecks.com n'est pas utilisé** : son robots.txt refuse la récupération automatique par les services concurrents et bloque les robots d'IA.
+- **Données des cartes** : API communautaire [Riftcodex](https://riftcodex.com), projet de fans non affilié à Riot.
+
+Forge was created under Riot Games' "Legal Jibber Jabber" policy using assets owned by Riot Games. Riot Games does not endorse or sponsor this project.
+
+### Le dépôt privé `forge-data`
+
+Il contient la clé TopDeck (secret `TOPDECK_API_KEY`), les decks et `meta.json`. Son robot quotidien récupère le code public, lance `fetch_decks.py` puis `build_meta.py`, et enregistre le résultat en privé.
+
+Pour utiliser l'appli avec les vraies données, sur ton ordinateur :
+
+```
+git clone https://github.com/Ywezz/forge-riftbound.git
+git clone https://github.com/Ywezz/forge-data.git
+cp -r forge-data/data/. forge-riftbound/data/      # ignoré par git dans le dépôt public
+cd forge-riftbound && python -m http.server 8000   # puis http://localhost:8000
+```
+
+### Ajouter des decks à la main
+
+Pour des decks absents de TopDeck, dans ta copie locale (après la copie ci-dessus) :
 
 1. Copie `pipeline/modele_deck.txt` et remplis-le (une carte par ligne, `3 Nom`). Plusieurs decks peuvent se suivre, séparés par `---`.
 2. `python pipeline/add_deck.py mon_fichier.txt` : le script reconnaît les cartes (il propose le bon nom en cas de faute), vérifie les règles de construction et écrit un JSON par deck dans `data/decks/`. Avec `--essai`, il vérifie sans rien écrire.
-3. `python pipeline/build_meta.py` pour recalculer `data/meta.json`.
+3. Recopie les nouveaux fichiers de `data/decks/` dans `forge-data/data/decks/` et pousse-les dans le dépôt privé.
 
-`python pipeline/add_deck.py --verifier` revérifie tous les decks déjà enregistrés, par exemple après une mise à jour des cartes.
+`python pipeline/add_deck.py --verifier` revérifie tous les decks enregistrés.
 
 ## Comment l'appli trouve ses cartes
 
@@ -62,8 +85,6 @@ Côté appli, la partie qui décide est isolée dans `index.html`, section `4. C
 
 ## Limites connues
 
-- Les cartes de la dernière extension peuvent manquer dans l'API Riftcodex : les decks TopDeck qui les jouent sont gardés, avec ces cartes listées dans `unknown_cards`.
-
+- Les cartes de la dernière extension peuvent manquer dans l'API Riftcodex (Radiance, en décembre 2026) : les decks TopDeck qui les jouent sont gardés, avec ces cartes listées dans `unknown_cards`.
 - Les prix sont **estimés selon la rareté** tant que `meta.json` ne contient pas de vrais prix.
-- Sans decklists de tournoi, l'appli construit par heuristique (synergies, rôles, coût), donc ses choix sont moins fiables.
-- Decklists : TopDeck.gg (API officielle). RiftDecks.com refuse la récupération automatique. Pour toute autre source, vérifier les conditions d'utilisation des sites avant toute récupération automatique.
+- La version en ligne n'a pas les statistiques de tournoi (elles sont privées) : elle construit par heuristique (synergies, rôles, coût), donc ses choix sont moins fiables que la version locale.

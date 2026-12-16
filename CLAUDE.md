@@ -23,17 +23,21 @@ Projet perso de Flo (data scientist junior), qui sert aussi de **projet de portf
 index.html        appli entière en un seul fichier (HTML + CSS + JS, sans dépendance ni build)
 sw.js             service worker (hors ligne). Changer CACHE ("forge-vN") quand index.html change beaucoup.
 data/cards.json   cartes brutes de l'API Riftcodex (généré, ne pas éditer à la main)
-data/meta.json    statistiques de tournoi (généré par build_meta.py)
-data/decks/       decklists de tournoi en entrée (format décrit en tête de build_meta.py)
+data/meta.json    statistiques de tournoi (généré par build_meta.py) — PRIVÉ, ignoré par git ici
+data/decks/       decklists de tournoi en entrée (format décrit en tête de build_meta.py) — PRIVÉ, ignoré par git ici
 pipeline/fetch_decks.py  decklists via l'API TopDeck.gg (secret TOPDECK_API_KEY), un fichier data/decks/topdeck_<date>_<TID>.json par tournoi
 pipeline/add_deck.py   saisie manuelle des decklists (texte → JSON vérifié, noms de cartes canoniques) ; --verifier revérifie data/decks/
 pipeline/         scripts Python, bibliothèque standard uniquement pour l'instant
-.github/workflows/update-data.yml   tourne chaque jour : fetch_cards.py, fetch_decks.py puis build_meta.py, et commit data/
+.github/workflows/update-data.yml   tourne chaque jour : fetch_cards.py, commit data/cards.json
+Dépôt privé Ywezz/forge-data : secret TOPDECK_API_KEY, robot quotidien qui récupère ce code, lance fetch_decks.py puis build_meta.py, et commit decks + meta.json en privé
 ```
 
 Flux : API Riftcodex → `fetch_cards.py` → `data/cards.json` ; API TopDeck.gg → `fetch_decks.py` (+ saisie manuelle `add_deck.py`) → `data/decks/` → `build_meta.py` → `data/meta.json` ; l'appli lit les deux. Si un champ `score` existe pour une carte dans `meta.json`, l'appli l'utilise à la place du taux d'inclusion.
 
 ## Points d'attention
+
+- **Code public, données privées — règle absolue.** Ne jamais committer `data/decks/*.json` ni `data/meta.json` (ni aucune statistique de méta : taux de jeu, taux de victoire) dans ce dépôt public, ni les publier sur GitHub Pages. Raison : la politique Riftbound de Riot refuse les applis qui publient ou conservent des « metagame-defining data ». Elles vivent dans le dépôt privé `forge-data`. Les résultats d'évaluation du modèle (hit@k…) peuvent être publics.
+- L'appli doit afficher la mention Legal Jibber Jabber de Riot (déjà dans l'onglet collection, section « Données des cartes »).
 
 - **Données des cartes (API Riftcodex)** : les impressions spéciales ont un suffixe dans le nom (« (Metal) », « (Alternate Art) »…) et certaines cartes existent sous deux noms (« Vi - Destructive » / « Vi, Destructive »). L'appli normalise les noms (`norm()`, `NameMap`) : toujours comparer les noms de cartes via ces outils, jamais avec `===`.
 - `metadata.signature` dans l'API = carte **signée** (impression), pas carte **Signature** du jeu. Les cartes Signature se repèrent par `classification.supertype === "Signature"`.

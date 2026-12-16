@@ -156,6 +156,7 @@ textarea{min-height:110px;resize:vertical}
       <div id="impAsk" class="row small" style="display:none;margin-top:8px"><span class="grow">Fichier lu. Que faire ?</span><button class="btn sm pri" data-imp="replace">Remplacer ma collection</button><button class="btn sm" data-imp="merge">Additionner</button></div>
       <h3>Données des cartes</h3>
       <p class="small mut" id="dataInfo"></p>
+      <p class="small mut">Forge was created under Riot Games' "Legal Jibber Jabber" policy using assets owned by Riot Games. Riot Games does not endorse or sponsor this project.</p>
       <div class="row">
         <button class="btn sm" id="refreshCards">Mettre à jour les cartes</button>
         <label class="btn sm">Charger un cards.json<input type="file" id="cardsFile" accept=".json" hidden></label>
@@ -624,7 +625,7 @@ function setStatus(){
   const m = S.meta ? ` · méta : ${S.metaSource}` : " · pas de données de tournoi";
   $("#status").innerHTML = `${S.cards.length} cartes (${esc(S.source)})<br>${esc(m.replace(/^ · /,""))}`
     + (hasRealMeta() ? `<br><span class="small">${TOPDECK_CREDIT}</span>` : "");
-  $("#dataInfo").innerHTML = esc(`${S.cards.length} cartes chargées depuis : ${S.source}. ${S.meta ? "Statistiques de tournoi : "+S.metaSource+(S.meta.generated?" (générées le "+new Date(S.meta.generated).toLocaleDateString("fr-FR")+")":"")+"." : "Aucune statistique de tournoi pour l'instant (fichier data/meta.json produit par le pipeline)."}`)
+  $("#dataInfo").innerHTML = esc(`${S.cards.length} cartes chargées depuis : ${S.source}. ${S.meta ? "Statistiques de tournoi : "+S.metaSource+(S.meta.generated?" (générées le "+new Date(S.meta.generated).toLocaleDateString("fr-FR")+")":"")+"." : "Aucune statistique de tournoi : elles restent privées (voir « Données et conformité » dans le README), l'appli choisit donc par heuristique."}`)
     + (hasRealMeta() ? ` Decklists de tournoi : ${TOPDECK_CREDIT}.` : "");
   const b=$("#demoBanner");
   if(S.demo){ b.style.display="block"; b.innerHTML="<b>Mode démo</b> : les cartes de l'API n'ont pas pu être chargées ici, donc l'appli utilise des cartes et statistiques <b>fictives</b> pour montrer son fonctionnement. Une fois en ligne (GitHub Pages) avec le pipeline, ce seront les vraies cartes Riftbound."; }
