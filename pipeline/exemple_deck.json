@@ -1,0 +1,10 @@
+{
+  "date": "2026-11-30",
+  "event": "EXEMPLE — à remplacer par de vrais decks",
+  "placement": 1,
+  "legend": "Nom exact de la Légende",
+  "champion": "Nom exact du Champion choisi",
+  "main": {"Nom exact du Champion choisi": 3, "Carte A": 3, "Carte B": 2},
+  "runes": {"Rune du domaine 1": 6, "Rune du domaine 2": 6},
+  "battlefields": ["Champ 1", "Champ 2", "Champ 3"]
+}

@@ -1,0 +1,881 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#12141c">
+<title>Forge — deck builder Riftbound</title>
+<meta name="claude:search" content="Appli de construction de decks pour le jeu de cartes Riftbound. On y gère sa collection, on choisit une Légende et un budget, et l'appli propose un deck de 40 cartes en expliquant chaque choix. Interface sombre pensée pour téléphone et PC, comme un deck builder de TCG.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+:root{
+  --bg:#12141c; --panel:#1b1e29; --panel2:#232736; --line:#30364a;
+  --txt:#e8eaf2; --mut:#9aa1b8; --acc:#e0b354; --acc2:#5fb3d9;
+  --ok:#5fc48a; --buy:#e0b354; --bad:#e26d6d; --r:12px;
+  --fury:#e0574f; --calm:#5fc48a; --mind:#5f8fe0; --body:#e09a4f; --chaos:#a46fe0; --order:#e0cf5f;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+header{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding:10px 14px;display:flex;align-items:center;gap:10px}
+header h1{font-size:18px;margin:0;letter-spacing:.3px}
+header h1 span{color:var(--acc)}
+#status{margin-left:auto;font-size:12px;color:var(--mut);text-align:right}
+main{padding:12px 14px 90px;max-width:1200px;margin:0 auto}
+nav.tabs{position:fixed;bottom:0;left:0;right:0;z-index:6;display:flex;background:var(--panel);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav.tabs button{flex:1;background:none;border:0;padding:10px 4px 12px;color:var(--mut);font-size:12px;display:flex;flex-direction:column;align-items:center;gap:2px}
+nav.tabs button b{font-size:18px;font-weight:400}
+nav.tabs button.on{color:var(--acc)}
+.view{display:none}.view.on{display:block}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:12px;margin-bottom:12px}
+h2{font-size:16px;margin:0 0 8px}
+h3{font-size:14px;margin:14px 0 6px;color:var(--acc)}
+.mut{color:var(--mut)} .small{font-size:12.5px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.grow{flex:1;min-width:0}
+input[type=text],input[type=search],select,textarea{width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;outline:none}
+input:focus,select:focus,textarea:focus{border-color:var(--acc)}
+textarea{min-height:110px;resize:vertical}
+.btn{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:9px 13px}
+.btn.pri{background:var(--acc);color:#1b1503;border-color:var(--acc);font-weight:600}
+.btn.sm{padding:5px 9px;font-size:13px}
+.btn:disabled{opacity:.45;cursor:default}
+.seg{display:flex;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:3px}
+.seg button{flex:1;border:0;background:none;padding:8px;border-radius:8px;color:var(--mut)}
+.seg button.on{background:var(--acc);color:#1b1503;font-weight:600}
+.list{display:flex;flex-direction:column}
+.item{display:flex;align-items:center;gap:10px;padding:8px 4px;border-bottom:1px solid var(--line)}
+.item:last-child{border-bottom:0}
+.item .nm{font-weight:500}
+.item.tap{cursor:pointer}.item.tap:hover{background:var(--panel2)}
+.qty{display:flex;align-items:center;gap:6px}
+.qty button{width:30px;height:30px;border-radius:8px;border:1px solid var(--line);background:var(--panel2)}
+.qty span{min-width:18px;text-align:center;font-weight:600}
+.cost{width:26px;height:26px;border-radius:50%;background:var(--panel2);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:12.5px;font-weight:600;flex:none}
+.dots{display:inline-flex;gap:3px;vertical-align:middle}
+.dot{width:9px;height:9px;border-radius:50%;display:inline-block;background:#777}
+.tag{display:inline-block;font-size:11.5px;padding:1px 7px;border-radius:20px;border:1px solid var(--line);color:var(--mut);margin-right:4px}
+.tag.ok{color:var(--ok);border-color:#2f6b4b}.tag.buy{color:var(--buy);border-color:#6b5a2f}.tag.lock{color:var(--acc2);border-color:#2f5a6b}.tag.new{color:#d98fe0;border-color:#6b2f6b}.tag.sub{color:var(--mut)}
+.bar{height:8px;background:var(--panel2);border-radius:6px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--acc)}
+.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.kpi{background:var(--panel2);border-radius:10px;padding:8px 10px}
+.kpi b{display:block;font-size:20px}
+.kpi span{font-size:12px;color:var(--mut)}
+.hist{display:flex;align-items:flex-end;gap:6px;height:110px;padding-top:6px}
+.hist div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;font-size:11.5px;color:var(--mut)}
+.hist div i{width:100%;background:var(--acc2);border-radius:5px 5px 0 0;min-height:2px}
+.hist div i.ref{background:none;border:1px dashed var(--mut);border-bottom:0}
+.banner{background:#2a2414;border:1px solid #5b4a1f;color:#f1d79a;border-radius:10px;padding:9px 12px;font-size:13px;margin-bottom:12px}
+.empty{color:var(--mut);text-align:center;padding:24px 8px}
+#sheet{position:fixed;inset:0;z-index:10;display:none}
+#sheet.on{display:block}
+#sheet .bg{position:absolute;inset:0;background:#0009}
+#sheet .pan{position:absolute;left:0;right:0;bottom:0;max-height:85vh;overflow:auto;background:var(--panel);border-radius:16px 16px 0 0;padding:14px 16px 28px;border-top:1px solid var(--line)}
+.detail img{width:100%;max-width:240px;border-radius:10px;display:block;margin:4px auto 10px}
+.detail .txt{background:var(--panel2);border-radius:10px;padding:10px;font-size:13.5px;white-space:pre-wrap}
+.why{border-left:3px solid var(--acc);padding:4px 0 4px 10px;margin:8px 0}
+.why b{display:block;font-size:12px;color:var(--acc);text-transform:uppercase;letter-spacing:.5px}
+.toast{position:fixed;left:50%;bottom:86px;transform:translateX(-50%);background:var(--panel2);border:1px solid var(--line);padding:9px 14px;border-radius:10px;z-index:20;font-size:13.5px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw}
+.toast.on{opacity:1}
+.slider{width:100%;accent-color:var(--acc)}
+.brain{font-size:11.5px;color:var(--mut);border:1px dashed var(--line);border-radius:8px;padding:6px 9px;margin-top:8px}
+/* PC : plus de place, détail à côté du deck */
+@media (min-width:900px){
+  main{padding-bottom:30px}
+  nav.tabs{position:sticky;top:51px;bottom:auto;border-top:0;border-bottom:1px solid var(--line);max-width:1200px;margin:0 auto;background:var(--bg)}
+  nav.tabs button{flex-direction:row;justify-content:center;gap:8px;font-size:14px;padding:12px}
+  .toast{bottom:30px}
+  #deckLayout{display:grid;grid-template-columns:1fr 380px;gap:14px;align-items:start}
+  #deckSide{position:sticky;top:110px;display:block!important}
+  #sheet{display:none!important}
+  #buildLayout{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}
+}
+#deckSide{display:none}
+</style>
+</head>
+<body>
+<header>
+  <h1><span>Forge</span> · Riftbound</h1>
+  <div id="status">Chargement…</div>
+</header>
+
+<nav class="tabs" id="tabs">
+  <button data-v="collection" class="on"><b>▤</b>Collection</button>
+  <button data-v="build"><b>⚒</b>Construire</button>
+  <button data-v="deck"><b>❖</b>Deck</button>
+  <button data-v="learn"><b>◎</b>Comprendre</button>
+</nav>
+
+<main>
+  <div id="demoBanner" class="banner" style="display:none"></div>
+
+  <!-- ============ COLLECTION ============ -->
+  <section class="view on" id="v-collection">
+    <div class="card">
+      <div class="row">
+        <input type="search" id="q" class="grow" placeholder="Chercher une carte (nom, texte, mot-clé)…" autocomplete="off">
+      </div>
+      <div class="row" style="margin-top:8px">
+        <div class="seg grow" id="colFilter">
+          <button data-f="all" class="on">Toutes</button>
+          <button data-f="mine">Mes cartes</button>
+        </div>
+        <select id="typeFilter" style="width:auto">
+          <option value="">Tous types</option>
+          <option value="legend">Légendes</option>
+          <option value="unit">Unités</option>
+          <option value="spell">Sorts</option>
+          <option value="gear">Équipements</option>
+          <option value="battlefield">Champs de bataille</option>
+          <option value="rune">Runes</option>
+        </select>
+      </div>
+      <p class="small mut" id="colSummary" style="margin:8px 0 0"></p>
+    </div>
+    <div class="card"><div class="list" id="colList"></div></div>
+
+    <div class="card">
+      <h2>Ajout rapide</h2>
+      <p class="small mut" style="margin-top:0">Une carte par ligne, par exemple <code>3 Master Yi, Honed</code> ou <code>Blind Monk x2</code>. Pratique après une ouverture de boosters.</p>
+      <textarea id="bulk" placeholder="2 Nom de carte&#10;Nom de carte x3"></textarea>
+      <div class="row" style="margin-top:8px"><button class="btn pri" id="bulkGo">Ajouter à ma collection</button></div>
+      <p class="small" id="bulkMsg"></p>
+    </div>
+
+    <div class="card">
+      <h2>Sauvegarde et transfert</h2>
+      <p class="small mut" style="margin-top:0">Pour passer ta collection du téléphone au PC (ou l'inverse) : exporte d'un côté, importe de l'autre.</p>
+      <div class="row">
+        <button class="btn" id="expJson">Exporter (.json)</button>
+        <button class="btn" id="expTxt">Copier en texte</button>
+        <label class="btn">Importer<input type="file" id="impFile" accept=".json,.txt,application/json,text/plain" hidden></label>
+      </div>
+      <div id="impAsk" class="row small" style="display:none;margin-top:8px"><span class="grow">Fichier lu. Que faire ?</span><button class="btn sm pri" data-imp="replace">Remplacer ma collection</button><button class="btn sm" data-imp="merge">Additionner</button></div>
+      <h3>Données des cartes</h3>
+      <p class="small mut" id="dataInfo"></p>
+      <div class="row">
+        <button class="btn sm" id="refreshCards">Mettre à jour les cartes</button>
+        <label class="btn sm">Charger un cards.json<input type="file" id="cardsFile" accept=".json" hidden></label>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ CONSTRUIRE ============ -->
+  <section class="view" id="v-build">
+    <div id="buildLayout">
+      <div>
+        <div class="card">
+          <h2>1. Point de départ</h2>
+          <label class="small mut">Légende</label>
+          <select id="legendSel"></select>
+          <label class="small mut" style="display:block;margin-top:10px">Champion choisi</label>
+          <select id="champSel"></select>
+          <label class="small mut" style="display:block;margin-top:10px">Construire autour d'une carte (facultatif)</label>
+          <input type="search" id="pivotIn" list="pivotList" placeholder="Nom d'une carte que tu veux jouer">
+          <datalist id="pivotList"></datalist>
+        </div>
+        <div class="card">
+          <h2>2. Avec quelles cartes ?</h2>
+          <div class="seg" id="modeSeg">
+            <button data-m="collection" class="on">Ma collection</button>
+            <button data-m="libre">Sans contrainte</button>
+          </div>
+          <div id="budgetBox" style="margin-top:12px">
+            <div class="row"><span class="grow">Budget d'achat</span><b id="budgetVal">0 €</b></div>
+            <input type="range" min="0" max="200" step="5" value="0" id="budget" class="slider">
+            <p class="small mut" id="budgetHint" style="margin:2px 0 0">0 € : uniquement les cartes que tu possèdes.</p>
+          </div>
+          <p class="small mut" id="libreHint" style="display:none;margin:10px 0 0">La meilleure version possible, sans tenir compte de ta collection. La liste d'achats te dira ce qu'il te manque.</p>
+        </div>
+      </div>
+      <div>
+        <div class="card">
+          <h2>3. Réglages fins</h2>
+          <p class="small mut" style="margin-top:0">Verrouille ou bannis des cartes depuis l'onglet Deck (en touchant une carte). Elles apparaissent ici.</p>
+          <div id="lockList" class="small"></div>
+          <div class="row" style="margin-top:8px"><button class="btn sm" id="clearPins">Tout réinitialiser</button></div>
+        </div>
+        <button class="btn pri" id="buildGo" style="width:100%;padding:13px;font-size:16px">Construire le deck</button>
+        <p class="small mut" id="buildMsg"></p>
+        <div class="brain" id="brainInfo"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ DECK ============ -->
+  <section class="view" id="v-deck">
+    <div id="deckLayout">
+      <div id="deckMain"><div class="empty">Aucun deck pour l'instant. Va dans <b>Construire</b>.</div></div>
+      <div id="deckSide" class="card"><div class="empty small">Touche une carte du deck pour voir pourquoi elle y est.</div></div>
+    </div>
+  </section>
+
+  <!-- ============ COMPRENDRE ============ -->
+  <section class="view" id="v-learn">
+    <div id="learnMain"><div class="empty">Construis un deck pour voir son squelette : rôles, courbe de coût, plan de jeu.</div></div>
+  </section>
+</main>
+
+<div id="sheet"><div class="bg"></div><div class="pan" id="sheetPan"></div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+"use strict";
+/* =====================================================================
+   FORGE — deck builder Riftbound
+   Organisation du fichier :
+     1. Outils & stockage
+     2. Chargement des données (cartes, méta, démo)
+     3. Règles Riftbound (légalité d'un deck)
+     4. CERVEAU  ← la partie à remplacer / améliorer (Flo)
+     5. Interface : collection, construction, deck, comprendre
+   ===================================================================== */
+
+/* ---------- 1. Outils & stockage ---------- */
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const norm = s => (s||"").toString().toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/[^a-z0-9]+/g," ").trim();
+const esc = s => (s??"").toString().replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const pct = x => Math.round(x*100)+" %";
+const eur = x => (Math.round(x*100)/100).toLocaleString("fr-FR",{minimumFractionDigits:2,maximumFractionDigits:2})+" €";
+const store = {
+  get(k,d){ try{ const v=localStorage.getItem("forge."+k); return v==null?d:JSON.parse(v);}catch(e){return d;} },
+  set(k,v){ try{ localStorage.setItem("forge."+k,JSON.stringify(v)); return true;}catch(e){return false;} }
+};
+function toast(msg){ const t=$("#toast"); t.textContent=msg; t.classList.add("on"); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove("on"),2600); }
+function download(name, text, type="application/json"){
+  const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([text],{type})); a.download=name;
+  document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(a.href); a.remove();},500);
+}
+async function copyText(t){ try{ await navigator.clipboard.writeText(t); toast("Copié dans le presse-papiers"); }catch(e){ download("export.txt",t,"text/plain"); } }
+
+const DOMAIN_FR = {fury:"Fureur",calm:"Calme",mind:"Esprit",body:"Corps",chaos:"Chaos",order:"Ordre"};
+const domFr = d => DOMAIN_FR[norm(d)] || d;
+const domColor = d => `var(--${norm(d)}, #888)`;
+const dotsHtml = ds => `<span class="dots">${(ds||[]).map(d=>`<i class="dot" title="${esc(domFr(d))}" style="background:${domColor(d)}"></i>`).join("")}</span>`;
+
+/* ---------- État global ---------- */
+const S = {
+  cards: [], byName: new Map(), source: "", meta: null, metaSource: "", demo: false,
+  collection: store.get("collection", {}),          // { "Nom de carte": quantité }
+  settings: store.get("settings", {mode:"collection", budget:0, legend:"", champ:"", pivot:""}),
+  locked: new Set(store.get("locked", [])),
+  banned: new Set(store.get("banned", [])),
+  deck: null, colFilter: "all"
+};
+const saveCol = () => store.set("collection", S.collection);
+const savePins = () => { store.set("locked",[...S.locked]); store.set("banned",[...S.banned]); };
+const saveSettings = () => store.set("settings", S.settings);
+const owned = name => S.collection[name] || 0;
+
+/* ---------- 2. Chargement des données ---------- */
+// Une carte de l'API Riftcodex → format interne compact.
+function normApi(x){
+  const cl=x.classification||{}, at=x.attributes||{}, md=x.metadata||{};
+  return { id:x.id, name:x.name, type:cl.type||"", supertype:cl.supertype||"", rarity:(cl.rarity||"").toLowerCase(),
+    domains:cl.domain||[], energy:at.energy, power:at.power, might:at.might,
+    text:(x.text&&x.text.plain)||"", tags:x.tags||[], set:(x.set&&x.set.label)||"", setId:(x.set&&x.set.set_id)||"",
+    img:(x.media&&x.media.image_url)||"", signature:!!md.signature, alt:!!(md.alternate_art||md.overnumbered), isNew:!!x.new };
+}
+// Accepte : liste brute de l'API, {items:[...]}, ou liste déjà normalisée.
+function ingestCards(raw, source){
+  const arr = Array.isArray(raw) ? raw : (raw && (raw.items||raw.cards)) || [];
+  const list = arr.map(x => x.classification ? normApi(x) : x).filter(c=>c && c.name);
+  // Une seule entrée par nom (les versions alternatives comptent comme la même carte).
+  const by = new Map();
+  for(const c of list){ const cur=by.get(c.name); if(!cur || (cur.alt && !c.alt)) by.set(c.name,c); }
+  S.cards=[...by.values()].sort((a,b)=>a.name.localeCompare(b.name));
+  S.byName=by; S.source=source;
+}
+async function fetchJson(url, ms=15000){
+  const ctl=new AbortController(); const t=setTimeout(()=>ctl.abort(),ms);
+  try{ const r=await fetch(url,{signal:ctl.signal,cache:"no-cache"}); if(!r.ok) throw new Error(r.status); return await r.json(); }
+  finally{ clearTimeout(t); }
+}
+async function fetchAllFromApi(){
+  const out=[]; let page=1, pages=1;
+  do{
+    const j=await fetchJson(`https://api.riftcodex.com/cards?size=100&page=${page}`);
+    out.push(...(j.items||[])); pages=j.pages||1; page++;
+    $("#status").textContent=`Cartes : page ${page-1}/${pages}…`;
+  } while(page<=pages && page<40);
+  return out;
+}
+async function loadCards(force=false){
+  // Ordre : 1) data/cards.json (produit par le pipeline)  2) cache local  3) API Riftcodex  4) démo
+  if(!force){
+    try{ const j=await fetchJson("data/cards.json",8000); ingestCards(j,"data/cards.json"); store.set("cardsCache",{t:Date.now(),cards:S.cards}); return; }catch(e){}
+    const c=store.get("cardsCache",null);
+    if(c && c.cards && c.cards.length){ ingestCards(c.cards,"cache du "+new Date(c.t).toLocaleDateString("fr-FR")); return; }
+  }
+  try{ const raw=await fetchAllFromApi(); ingestCards(raw,"API Riftcodex");
+       if(!store.set("cardsCache",{t:Date.now(),cards:S.cards})) console.warn("Cache cartes trop gros pour localStorage");
+       return; }catch(e){ console.warn("API indisponible",e); }
+  if(force){ toast("Impossible de joindre l'API des cartes"); return; }
+  ingestCards(DEMO.cards(),"démo"); S.demo=true;
+}
+async function loadMeta(){
+  try{ S.meta=await fetchJson("data/meta.json",8000); S.metaSource="data/meta.json"; return; }catch(e){}
+  if(S.demo){ S.meta=DEMO.meta(); S.metaSource="démo"; }
+}
+
+/* ---------- Données de démo (fictives, uniquement si rien d'autre n'est disponible) ---------- */
+const DEMO = {
+  rng(seed){ return ()=>{ seed=(seed*16807)%2147483647; return (seed-1)/2147483646; }; },
+  cards(){
+    const r=this.rng(42), cards=[];
+    const add=(c)=>cards.push(Object.assign({id:"demo-"+cards.length,supertype:"",rarity:"common",tags:[],text:"",set:"Démo",img:"",signature:false,alt:false,isNew:false,power:null,might:null},c));
+    add({name:"Démo · Aerin, Lame du Vent",type:"Legend",domains:["Fury","Calm"],tags:["Aerin"],text:"When you play a unit with Assault, ready it."});
+    add({name:"Démo · Morvok, Gardien du Glas",type:"Legend",domains:["Mind","Order"],tags:["Morvok"],text:"When you stun a unit, draw 1."});
+    add({name:"Démo · Aerin, Duelliste",type:"Unit",supertype:"Champion",domains:["Fury"],tags:["Aerin"],energy:3,might:4,rarity:"epic",text:"Assault. When this attacks, deal 1 damage to a unit."});
+    add({name:"Démo · Morvok, Tisseur de Glace",type:"Unit",supertype:"Champion",domains:["Mind"],tags:["Morvok"],energy:4,might:3,rarity:"epic",text:"When you play this, stun a unit."});
+    add({name:"Démo · Vent Tranchant",type:"Spell",supertype:"Signature",signature:true,domains:["Fury"],tags:["Aerin"],energy:2,rarity:"rare",text:"Deal 3 damage to a unit. If you control Aerin, draw 1."});
+    add({name:"Démo · Sceau du Glas",type:"Spell",supertype:"Signature",signature:true,domains:["Order"],tags:["Morvok"],energy:3,rarity:"rare",text:"Stun all enemy units at a battlefield."});
+    const doms=["Fury","Calm","Mind","Order"];
+    const A=["Garde","Pisteur","Ombre","Écuyer","Brute","Sentinelle","Mage","Éclaireur","Gardien","Vagabond","Héraut","Chasseur"];
+    const B=["des Cendres","du Givre","d'Azur","des Dunes","de Fer","du Crépuscule","des Brumes","de l'Aube"];
+    const TX=[["Assault.","Assault"],["Shield.","Shield"],["When you play this, draw 1.","Draw"],["When this dies, deal 2 damage to a unit.","Deathknell"],["Tank.","Tank"],["When you play this, channel 1 rune exhausted.","Ramp"],["Give a unit +2 Might this turn.","Buff"]];
+    const SP=[["Deal 2 damage to a unit.",1],["Deal 4 damage to a unit.",3],["Kill a unit with 3 Might or less.",3],["Draw 2.",2],["Stun a unit.",1],["Return a unit to its owner's hand.",2],["Give a unit +3 Might this turn.",1],["Channel 2 runes exhausted.",2]];
+    const RAR=["common","common","uncommon","uncommon","rare","epic"];
+    let n=0;
+    for(const d of doms){
+      for(let i=0;i<9;i++){ const e=1+Math.floor(r()*6), t=TX[Math.floor(r()*TX.length)];
+        add({name:`Démo · ${A[(n+i)%A.length]} ${B[(n*3+i)%B.length]}`,type:"Unit",domains:[d],energy:e,might:Math.max(1,e+Math.floor(r()*3)-1),rarity:RAR[Math.floor(r()*RAR.length)],text:t[0],tags:[]}); }
+      for(let i=0;i<5;i++){ const s=SP[Math.floor(r()*SP.length)];
+        add({name:`Démo · ${["Frappe","Rite","Appel","Éclat","Ruse","Écho"][i%6]} ${B[(n+i*2)%B.length]} (${domFr(d)})`,type:"Spell",domains:[d],energy:s[1],rarity:RAR[Math.floor(r()*RAR.length)],text:s[0]}); }
+      for(let i=0;i<2;i++) add({name:`Démo · ${["Lame","Bouclier"][i]} ${B[(n+i+5)%B.length]} (${domFr(d)})`,type:"Gear",domains:[d],energy:2+i,rarity:"uncommon",text:i?"Attached unit has Shield.":"Attached unit has +2 Might."});
+      add({name:`Démo · Rune ${domFr(d)}`,type:"Rune",domains:[d],rarity:"common",text:""});
+      n++;
+    }
+    ["Démo · Col du Faucon","Démo · Place des Marchands","Démo · Antre du Kraken","Démo · Pont Brisé","Démo · Autel Oublié"].forEach(nm=>add({name:nm,type:"Battlefield",domains:[],text:"When you conquer here, draw 1."}));
+    cards.find(c=>c.name.includes("Vagabond")).isNew=true;
+    return cards;
+  },
+  meta(){
+    const r=this.rng(7), arch=[];
+    for(const lg of S.cards.filter(isLegend)){
+      const pool=S.cards.filter(c=>isMain(c)&&legalForLegend(c,lg)).sort(()=>r()-.5).slice(0,18);
+      arch.push({legend:lg.name,label:"Démo — "+lg.name.replace("Démo · ",""),n_decks:20+Math.floor(r()*30),
+        cards:pool.map((c,i)=>({name:c.name,inclusion:Math.max(.15,1-i*.05-r()*.1),avg_copies:i<8?3:(i<13?2:1)})),
+        battlefields:S.cards.filter(c=>c.type==="Battlefield").slice(0,3).map(c=>({name:c.name,inclusion:.6}))});
+    }
+    return {generated:new Date().toISOString(),n_decks:arch.reduce((a,b)=>a+b.n_decks,0),archetypes:arch,synergies:{},prices:{}};
+  }
+};
+
+/* ---------- 3. Règles Riftbound ----------
+   Source : règles officielles (règle 103, Deck Construction) :
+   - 1 Légende ; ses domaines définissent ce qu'on peut jouer
+   - Deck principal de 40 cartes, dont le Champion choisi (son tag doit correspondre à la Légende)
+   - 3 exemplaires max par nom (le Champion choisi compte dans la limite)
+   - Cartes Signature : uniquement avec la Légende correspondante
+   - Deck de runes : exactement 12 runes dans les domaines de la Légende
+   - 3 champs de bataille différents                                                   */
+const MAIN_SIZE=40, RUNES=12, MAX_COPIES=3, BF=3;
+const T = c => norm(c.type+" "+c.supertype);
+const isLegend = c => /\blegend\b/.test(T(c));
+const isRune = c => /\brune\b/.test(norm(c.type));
+const isBattlefield = c => /battlefield/.test(T(c));
+const isToken = c => /token/.test(T(c));
+const isUnit = c => /\bunit\b/.test(T(c));
+const isChampionUnit = c => isUnit(c) && /champion/.test(T(c));
+const isSignature = c => c.signature || /signature/.test(T(c));
+const isMain = c => !isLegend(c)&&!isRune(c)&&!isBattlefield(c)&&!isToken(c) && /unit|spell|gear/.test(T(c));
+function champTags(legend){
+  if(legend.tags && legend.tags.length) return legend.tags.map(norm);
+  return [norm(legend.name.split(/[,\-–]/)[0])];
+}
+const matchesLegend = (c,legend) => { const lt=champTags(legend); return (c.tags||[]).some(t=>lt.includes(norm(t))); };
+function legalForLegend(c, legend){
+  if(!isMain(c)) return false;
+  const ld=(legend.domains||[]).map(norm);
+  if(!(c.domains||[]).every(d=>ld.includes(norm(d)))) return false;
+  if(isSignature(c) && !matchesLegend(c,legend)) return false;
+  return true;
+}
+
+/* ---------- Rôles d'une carte (lus dans son texte) ----------
+   Version simple par mots-clés. Le pipeline peut fournir de meilleurs rôles dans meta.roles (ex. via un LLM). */
+const ROLE_RULES = [
+  ["Dégâts",       /deal[s]? \d+ damage|\bdamage\b/i],
+  ["Élimination",  /\bkill\b|\bdestroy\b|\bbanish\b/i],
+  ["Pioche",       /\bdraw\b/i],
+  ["Contrôle",     /\bstun\b|return .* to (its owner's|their) hand|\brecall\b/i],
+  ["Ressources",   /\bchannel\b|\brune[s]?\b.*\bready\b|\badd .*energy/i],
+  ["Renfort",      /\+\d+ might|\bbuff\b/i],
+  ["Protection",   /\bshield\b|\btank\b|\bdeflect\b|\bbarrier\b/i],
+  ["Agression",    /\bassault\b|\baccelerate\b|\bganking\b/i],
+];
+function rolesOf(c){
+  const m = S.meta && S.meta.roles && S.meta.roles[c.name];
+  if(m && m.length) return m;
+  const out = ROLE_RULES.filter(([,re])=>re.test(c.text||"")).map(([r])=>r);
+  if(isUnit(c)){
+    if((c.might||0)>=5) out.push("Gros corps");
+    if((c.energy??9)<=2) out.push("Début de partie");
+  }
+  if(/gear/.test(T(c))) out.push("Équipement");
+  if(!out.length) out.push(isUnit(c)?"Unité":(/spell/.test(T(c))?"Sort":"Divers"));
+  return [...new Set(out)];
+}
+const KEYWORDS=["assault","shield","tank","accelerate","ganking","deflect","hidden","legion","vision","deathknell","temporary","reaction","action","stun","channel","recall","buff"];
+const kwOf = c => KEYWORDS.filter(k=>new RegExp("\\b"+k+"\\b","i").test(c.text||""));
+
+/* Prix : meta.prices (€) si le pipeline les fournit, sinon estimation grossière par rareté. */
+const RARITY_EUR={common:.1,uncommon:.3,rare:1.5,epic:6,showcase:25,promo:3,overnumbered:20};
+function priceOf(c){
+  const p = S.meta && S.meta.prices && S.meta.prices[c.name];
+  if(typeof p==="number") return {v:p, est:false};
+  return {v:RARITY_EUR[c.rarity] ?? 1, est:true};
+}
+
+/* =====================================================================
+   4. CERVEAU
+   ---------------------------------------------------------------------
+   C'est ici que se décide quelles cartes vont dans le deck et pourquoi.
+   VERSION DE DÉPART volontairement simple :
+     - s'il existe un archétype dans meta.json pour la Légende → on suit
+       les statistiques de tournoi (taux d'inclusion × nb d'exemplaires) ;
+     - sinon → heuristique : synergie avec le champion (tags, mots-clés),
+       rôles variés, courbe de coût raisonnable.
+   L'essentiel de l'intelligence est prévu côté Python (pipeline/build_meta.py) :
+   si meta.json fournit un champ "score" par carte, il est utilisé tel quel.
+   Entrée  : ctx = { legend, champion, pivot, mode, budget, locked, banned }
+   Sortie  : deck = { main:[{name,count,ownedUse,buy,score,...}], runes, battlefields, ideal, ... }
+   ===================================================================== */
+const Cerveau = {
+  archetypeFor(legend){
+    const A = (S.meta && S.meta.archetypes) || [];
+    return A.find(a=>norm(a.legend)===norm(legend.name)) || A.find(a=>champTags(legend).includes(norm(a.legend))) || null;
+  },
+
+  // Score "idéal" d'une carte pour ce deck, indépendamment de la collection.
+  scoreCard(c, ctx, arch){
+    const e = arch && arch.cards.find(x=>x.name===c.name);
+    if(e){
+      const s = typeof e.score==="number" ? e.score : 100*e.inclusion;
+      return {s, copies: Math.min(MAX_COPIES, Math.max(1, Math.round(e.avg_copies||2))), src:"meta", e};
+    }
+    // Heuristique sans données
+    let s = 20;
+    const champ = ctx.champion;
+    if(matchesLegend(c, ctx.legend)) s += 35;
+    if(isSignature(c)) s += 30;
+    if(champ){ const ck=kwOf(champ); s += 8*kwOf(c).filter(k=>ck.includes(k)).length; }
+    const lk = kwOf(ctx.legend); s += 8*kwOf(c).filter(k=>lk.includes(k)).length;
+    const roles = rolesOf(c);
+    if(roles.includes("Élimination")) s += 10;
+    if(roles.includes("Pioche")) s += 6;
+    if(roles.includes("Dégâts")) s += 6;
+    const r = {common:0,uncommon:2,rare:5,epic:8,showcase:8}[c.rarity]||0; s += r;   // proxy faible de la puissance
+    if(ctx.pivot && c.name===ctx.pivot) s += 200;
+    return {s, copies: s>=55?3:(s>=35?2:1), src:"heuristique"};
+  },
+
+  // Liste idéale de 40 cartes, sans tenir compte de la collection.
+  ideal(ctx){
+    const arch = this.archetypeFor(ctx.legend);
+    const pool = S.cards.filter(c=>legalForLegend(c,ctx.legend) && !ctx.banned.has(c.name));
+    const scored = pool.map(c=>({c, ...this.scoreCard(c,ctx,arch)}));
+    // Bonus de forme : on évite d'empiler trop de cartes au même coût (heuristique seulement).
+    scored.sort((a,b)=>b.s-a.s);
+    const deck=[]; let n=0; const curve={};
+    const push=(x,k)=>{ const take=Math.min(k, MAX_COPIES, MAIN_SIZE-n); if(take<=0) return;
+      const cur=deck.find(d=>d.name===x.c.name);
+      if(cur){ const add=Math.min(take, MAX_COPIES-cur.count); cur.count+=add; n+=add; }
+      else { deck.push({name:x.c.name, count:take, score:x.s, src:x.src}); n+=take; }
+      const b=Math.min(6,x.c.energy??3); curve[b]=(curve[b]||0)+take; };
+    // 1. Champion choisi (3 exemplaires par défaut)
+    if(ctx.champion){ const x=scored.find(y=>y.c.name===ctx.champion.name) || {c:ctx.champion,s:100,copies:3,src:"règle"}; push(x, Math.max(2,x.copies||3)); }
+    // 2. Cartes verrouillées
+    for(const nm of ctx.locked){ const x=scored.find(y=>y.c.name===nm); if(x) push(x, Math.max(1,x.copies)); }
+    // 3. Le reste par score, avec un frein léger sur la courbe en mode heuristique
+    for(const x of scored){
+      if(n>=MAIN_SIZE) break;
+      if(deck.find(d=>d.name===x.c.name)) continue;
+      const b=Math.min(6,x.c.energy??3);
+      if(x.src==="heuristique" && (curve[b]||0)>=(b<=2?14:b<=4?14:8)) continue;
+      push(x, x.copies);
+    }
+    // 4. Si on n'a pas 40 cartes (pool trop petit), on complète en ajoutant des exemplaires
+    for(const x of scored){ if(n>=MAIN_SIZE) break; push(x, MAX_COPIES); }
+    return {cards:deck, total:n, arch};
+  },
+
+  // Adapte la liste idéale à la collection et au budget.
+  construire(ctx){
+    const ideal = this.ideal(ctx);
+    const main=[]; let n=0, spent=0;
+    const missing=[]; // exemplaires manquants de la liste idéale
+    for(const d of ideal.cards){
+      const c=S.byName.get(d.name);
+      if(ctx.mode==="libre"){ const own=Math.min(owned(d.name),d.count);
+        main.push({...d, ownedUse:own, buy:d.count-own}); n+=d.count; continue; }
+      const own=Math.min(owned(d.name), d.count);
+      if(own>0){ main.push({...d, count:own, ownedUse:own, buy:0}); n+=own; }
+      if(d.count>own) missing.push({d, c, k:d.count-own, price:priceOf(c)});
+    }
+    if(ctx.mode==="collection"){
+      // Achats : meilleur gain par euro d'abord
+      missing.sort((a,b)=>(b.d.score/Math.max(.05,b.price.v))-(a.d.score/Math.max(.05,a.price.v)));
+      for(const m of missing){
+        let k=0; while(k<m.k && spent+m.price.v<=ctx.budget+1e-9){ spent+=m.price.v; k++; }
+        if(k>0){ const cur=main.find(x=>x.name===m.d.name);
+          if(cur){ cur.count+=k; cur.buy+=k; } else main.push({...m.d, count:k, ownedUse:0, buy:k}); n+=k; m.k-=k; }
+      }
+      // Trous restants : meilleures cartes possédées hors liste idéale (remplaçantes)
+      if(n<MAIN_SIZE){
+        const arch=ideal.arch;
+        const subs=S.cards.filter(c=>legalForLegend(c,ctx.legend)&&!ctx.banned.has(c.name)&&owned(c.name)>0)
+          .map(c=>({c,...this.scoreCard(c,ctx,arch)})).sort((a,b)=>b.s-a.s);
+        for(const x of subs){
+          if(n>=MAIN_SIZE) break;
+          const cur=main.find(m=>m.name===x.c.name); const have=cur?cur.count:0;
+          const can=Math.min(owned(x.c.name)-(cur?cur.ownedUse:0), MAX_COPIES-have, MAIN_SIZE-n);
+          if(can<=0) continue;
+          const lost=missing.find(m=>m.k>0);
+          if(cur){ cur.count+=can; cur.ownedUse+=can; }
+          else main.push({name:x.c.name,count:can,ownedUse:can,buy:0,score:x.s,src:x.src,substituteFor:lost?lost.d.name:null});
+          n+=can;
+        }
+      }
+    }
+    // Proximité avec la version idéale (pondérée par les scores)
+    const idealW=ideal.cards.reduce((a,d)=>a+d.score*d.count,0)||1;
+    const gotW=ideal.cards.reduce((a,d)=>{ const m=main.find(x=>x.name===d.name); return a+d.score*Math.min(d.count,m?m.count:0); },0);
+    const runes=this.runes(ctx, main);
+    const battlefields=this.battlefields(ctx, ideal.arch);
+    const buyList=main.filter(m=>m.buy>0).map(m=>{const p=priceOf(S.byName.get(m.name)); return {name:m.name,k:m.buy,unit:p.v,est:p.est};});
+    return { legend:ctx.legend.name, champion:ctx.champion&&ctx.champion.name, mode:ctx.mode, budget:ctx.budget,
+      main, total:n, runes, battlefields, buyList, spent:buyList.reduce((a,b)=>a+b.k*b.unit,0),
+      proximity: gotW/idealW, ideal:ideal.cards, arch: ideal.arch ? {label:ideal.arch.label||ideal.arch.legend, n:ideal.arch.n_decks} : null,
+      missingAfter: missing.filter(m=>m.k>0).map(m=>({name:m.d.name,k:m.k,unit:m.price.v,est:m.price.est})) };
+  },
+
+  // 12 runes, réparties selon les domaines des cartes du deck
+  runes(ctx, main){
+    const ld=ctx.legend.domains||[]; const w={}; ld.forEach(d=>w[d]=0);
+    for(const m of main){ const c=S.byName.get(m.name); (c.domains||[]).forEach(d=>{ const k=ld.find(x=>norm(x)===norm(d)); if(k!=null) w[k]+=m.count; }); }
+    const tot=Object.values(w).reduce((a,b)=>a+b,0)||1; let left=RUNES; const out=[];
+    ld.forEach((d,i)=>{ const k = i===ld.length-1 ? left : Math.round(RUNES*w[d]/tot); left-=k;
+      const rc=S.cards.find(c=>isRune(c)&&(c.domains||[]).some(x=>norm(x)===norm(d)));
+      out.push({name: rc?rc.name:`Rune ${domFr(d)}`, domain:d, count:k}); });
+    return out.filter(r=>r.count>0);
+  },
+
+  battlefields(ctx, arch){
+    const all=S.cards.filter(isBattlefield).filter(c=>!ctx.banned.has(c.name));
+    let pick=[];
+    if(arch && arch.battlefields) pick=arch.battlefields.map(b=>b.name).filter(nm=>S.byName.has(nm));
+    const rest=all.map(c=>c.name).filter(nm=>!pick.includes(nm)).sort((a,b)=>(owned(b)>0)-(owned(a)>0));
+    return [...pick, ...rest].slice(0,BF);
+  },
+
+  // Explications d'une carte du deck (4 niveaux)
+  expliquer(name, deck, ctx){
+    const c=S.byName.get(name); const arch=this.archetypeFor(ctx.legend);
+    const e=arch && arch.cards.find(x=>x.name===name);
+    const entry=deck.main.find(m=>m.name===name);
+    const out={};
+    // Chiffres
+    if(e) out.chiffres=`Présente dans ${pct(e.inclusion)} des ${arch.n_decks} decks de tournoi « ${esc(arch.label||arch.legend)} », en moyenne ${(e.avg_copies||1).toLocaleString("fr-FR",{maximumFractionDigits:1})} exemplaire(s).`;
+    else if(c.isNew) out.chiffres="Carte récente : pas encore de données de tournoi. Elle est choisie par ressemblance avec des cartes déjà jouées.";
+    else if(arch) out.chiffres="Cette carte n'apparaît pas dans les decks de tournoi de cet archétype. Elle est là parce qu'elle est dans ta collection ou par heuristique.";
+    else out.chiffres="Pas encore de données de tournoi pour cette Légende : choix par heuristique (synergie, rôle, coût).";
+    if(entry && entry.substituteFor) out.chiffres+=` Elle remplace « ${esc(entry.substituteFor)} », que tu n'as pas.`;
+    if(ctx.champion && name===ctx.champion.name) out.chiffres="C'est ton Champion choisi : il commence la partie dans sa zone, et les exemplaires en plus rendent le deck plus régulier.";
+    // Rôle
+    out.role=rolesOf(c);
+    // Synergies
+    const syn=[]; const ms=S.meta&&S.meta.synergies&&S.meta.synergies[name];
+    if(ms) ms.filter(([o])=>deck.main.some(m=>m.name===o)).slice(0,3).forEach(([o,l])=>syn.push(`Souvent jouée avec « ${esc(o)} » (×${(+l).toFixed(1)} plus souvent que par hasard).`));
+    if(matchesLegend(c,ctx.legend)) syn.push(`Liée à ton champion (même tag que la Légende${isSignature(c)?", carte Signature":""}).`);
+    const kws=kwOf(c);
+    for(const k of kws){ const others=deck.main.filter(m=>m.name!==name && kwOf(S.byName.get(m.name)).includes(k)); if(others.length>=2) syn.push(`Partage le mot-clé « ${k} » avec ${others.length} autres cartes du deck.`); }
+    const lk=kwOf(ctx.legend).filter(k=>kws.includes(k)); if(lk.length) syn.push(`Active la capacité de ta Légende (${lk.join(", ")}).`);
+    out.synergies=syn.slice(0,4);
+    // Si on l'enlève
+    const roles=new Set(out.role);
+    out.remplacantes=S.cards.filter(x=>x.name!==name && legalForLegend(x,ctx.legend) && !deck.main.some(m=>m.name===x.name) && rolesOf(x).some(r=>roles.has(r)))
+      .map(x=>({x, d:Math.abs((x.energy??3)-(c.energy??3)), s:this.scoreCard(x,ctx,arch).s}))
+      .sort((a,b)=>a.d-b.d || b.s-a.s).slice(0,3).map(o=>o.x);
+    return out;
+  }
+};
+
+/* ---------- 5. Interface ---------- */
+function setStatus(){
+  const m = S.meta ? ` · méta : ${S.metaSource}` : " · pas de données de tournoi";
+  $("#status").innerHTML = `${S.cards.length} cartes (${esc(S.source)})<br>${esc(m.replace(/^ · /,""))}`;
+  $("#dataInfo").textContent = `${S.cards.length} cartes chargées depuis : ${S.source}. ${S.meta ? "Statistiques de tournoi : "+S.metaSource+(S.meta.generated?" (générées le "+new Date(S.meta.generated).toLocaleDateString("fr-FR")+")":"")+"." : "Aucune statistique de tournoi pour l'instant (fichier data/meta.json produit par le pipeline)."}`;
+  const b=$("#demoBanner");
+  if(S.demo){ b.style.display="block"; b.innerHTML="<b>Mode démo</b> : les cartes de l'API n'ont pas pu être chargées ici, donc l'appli utilise des cartes et statistiques <b>fictives</b> pour montrer son fonctionnement. Une fois en ligne (GitHub Pages) avec le pipeline, ce seront les vraies cartes Riftbound."; }
+  else b.style.display="none";
+}
+
+/* ----- Onglets ----- */
+function show(v){
+  $$("#tabs button").forEach(b=>b.classList.toggle("on",b.dataset.v===v));
+  $$(".view").forEach(s=>s.classList.toggle("on",s.id==="v-"+v));
+  if(v==="collection") renderCollection();
+  if(v==="build") renderBuild();
+  if(v==="deck") renderDeck();
+  if(v==="learn") renderLearn();
+  window.scrollTo(0,0);
+}
+$("#tabs").addEventListener("click",e=>{ const b=e.target.closest("button"); if(b) show(b.dataset.v); });
+
+/* ----- Collection ----- */
+const TYPE_FR = c => isLegend(c)?"Légende":isBattlefield(c)?"Champ de bataille":isRune(c)?"Rune":isChampionUnit(c)?"Champion":isUnit(c)?"Unité":/spell/.test(T(c))?(isSignature(c)?"Sort Signature":"Sort"):/gear/.test(T(c))?"Équipement":c.type;
+function cardRow(c, extra=""){
+  return `<div class="cost">${c.energy??"–"}</div>
+    <div class="grow"><div class="nm">${esc(c.name)} ${c.isNew?'<span class="tag new">nouvelle</span>':""}</div>
+    <div class="small mut">${dotsHtml(c.domains)} ${esc(TYPE_FR(c))}${c.might!=null?" · puissance "+c.might:""}${extra}</div></div>`;
+}
+function renderCollection(){
+  const q=norm($("#q").value), tf=$("#typeFilter").value;
+  let list=S.cards;
+  if(S.colFilter==="mine") list=list.filter(c=>owned(c.name)>0);
+  if(tf) list=list.filter(c=> tf==="legend"?isLegend(c): tf==="unit"?isUnit(c): tf==="spell"?/spell/.test(T(c)): tf==="gear"?/gear/.test(T(c)): tf==="battlefield"?isBattlefield(c): tf==="rune"?isRune(c):true);
+  if(q) list=list.filter(c=>norm(c.name).includes(q)||norm(c.text).includes(q)||(c.tags||[]).some(t=>norm(t).includes(q)));
+  const totalOwned=Object.values(S.collection).reduce((a,b)=>a+b,0);
+  $("#colSummary").textContent=`${Object.keys(S.collection).length} cartes différentes, ${totalOwned} au total dans ta collection · ${list.length} résultat(s)`;
+  const shown=list.slice(0,150);
+  $("#colList").innerHTML = shown.length ? shown.map(c=>`<div class="item" data-n="${esc(c.name)}">${cardRow(c)}
+     <div class="qty"><button data-d="-1" aria-label="Retirer">−</button><span>${owned(c.name)}</span><button data-d="1" aria-label="Ajouter">+</button></div></div>`).join("")
+     + (list.length>150?`<div class="small mut" style="padding:8px">… ${list.length-150} autres, affine la recherche.</div>`:"")
+     : `<div class="empty">${S.colFilter==="mine"?"Ta collection est vide. Cherche des cartes et appuie sur +, ou utilise l'ajout rapide.":"Aucune carte trouvée."}</div>`;
+}
+$("#colList").addEventListener("click",e=>{
+  const b=e.target.closest("button[data-d]"); if(!b) return;
+  const it=b.closest(".item"), nm=it.dataset.n;
+  const v=Math.max(0,owned(nm)+(+b.dataset.d));
+  if(v) S.collection[nm]=v; else delete S.collection[nm];
+  saveCol(); it.querySelector(".qty span").textContent=v;
+  const totalOwned=Object.values(S.collection).reduce((a,c)=>a+c,0);
+  $("#colSummary").textContent=$("#colSummary").textContent.replace(/^.*?·/,`${Object.keys(S.collection).length} cartes différentes, ${totalOwned} au total dans ta collection ·`);
+});
+let qT; $("#q").addEventListener("input",()=>{clearTimeout(qT); qT=setTimeout(renderCollection,120);});
+$("#typeFilter").addEventListener("change",renderCollection);
+$("#colFilter").addEventListener("click",e=>{ const b=e.target.closest("button"); if(!b) return; S.colFilter=b.dataset.f; $$("#colFilter button").forEach(x=>x.classList.toggle("on",x===b)); renderCollection(); });
+
+function findCard(txt){
+  const t=norm(txt); if(!t) return null;
+  let c=S.cards.find(c=>norm(c.name)===t); if(c) return c;
+  const sw=S.cards.filter(c=>norm(c.name).startsWith(t)); if(sw.length===1) return sw[0];
+  const inc=S.cards.filter(c=>norm(c.name).includes(t)); if(inc.length===1) return inc[0];
+  return null;
+}
+function parseLines(text){
+  const out=[], bad=[];
+  for(let line of text.split(/\r?\n/)){
+    line=line.trim(); if(!line || /^(#|--|\/\/)/.test(line)) continue;
+    let k=1, nm=line, m;
+    if((m=line.match(/^(\d+)\s*x?\s+(.+)$/i))){ k=+m[1]; nm=m[2]; }
+    else if((m=line.match(/^(.+?)\s*[x×]\s*(\d+)$/i))){ nm=m[1]; k=+m[2]; }
+    const c=findCard(nm); if(c) out.push([c.name,k]); else bad.push(line);
+  }
+  return {out,bad};
+}
+$("#bulkGo").addEventListener("click",()=>{
+  const {out,bad}=parseLines($("#bulk").value);
+  out.forEach(([n,k])=>S.collection[n]=owned(n)+k); saveCol();
+  $("#bulkMsg").innerHTML=`${out.length} ligne(s) ajoutée(s).`+(bad.length?` <span style="color:var(--bad)">Non reconnues : ${bad.map(esc).join(" ; ")}</span>`:"");
+  if(!bad.length) $("#bulk").value=""; renderCollection();
+});
+$("#expJson").addEventListener("click",()=>download(`collection-riftbound-${new Date().toISOString().slice(0,10)}.json`, JSON.stringify({app:"forge",version:1,exported:new Date().toISOString(),collection:S.collection},null,1)));
+$("#expTxt").addEventListener("click",()=>copyText(Object.entries(S.collection).sort().map(([n,k])=>`${k} ${n}`).join("\n")));
+$("#impFile").addEventListener("change",async e=>{
+  const f=e.target.files[0]; if(!f) return; const txt=await f.text(); e.target.value="";
+  let col=null; try{ const j=JSON.parse(txt); col=j.collection||j; }catch(_){ const {out,bad}=parseLines(txt); col={}; out.forEach(([n,k])=>col[n]=(col[n]||0)+k); if(bad.length) toast(bad.length+" ligne(s) non reconnue(s)"); }
+  if(!col||typeof col!=="object") return toast("Fichier non reconnu");
+  S._pendingImport=col; $("#impAsk").style.display="flex";
+});
+$("#impAsk").addEventListener("click",e=>{ const a=e.target.dataset.imp; if(!a||!S._pendingImport) return;
+  const replace=a==="replace"; if(replace) S.collection={};
+  for(const [n,k] of Object.entries(S._pendingImport)) if(+k>0) S.collection[n]=(replace?0:owned(n))+(+k);
+  S._pendingImport=null; $("#impAsk").style.display="none"; saveCol(); renderCollection(); toast("Collection importée"); });
+$("#refreshCards").addEventListener("click",async()=>{ $("#status").textContent="Mise à jour…"; await loadCards(true); await loadMeta(); setStatus(); renderCollection(); });
+$("#cardsFile").addEventListener("change",async e=>{ const f=e.target.files[0]; if(!f) return;
+  try{ ingestCards(JSON.parse(await f.text()),"fichier "+f.name); S.demo=false; S.meta=null; await loadMeta(); store.set("cardsCache",{t:Date.now(),cards:S.cards}); setStatus(); renderCollection(); toast(S.cards.length+" cartes chargées"); }
+  catch(err){ toast("Fichier de cartes illisible"); } e.target.value=""; });
+
+/* ----- Construire ----- */
+function legends(){ return S.cards.filter(isLegend).sort((a,b)=>(owned(b.name)>0)-(owned(a.name)>0)||a.name.localeCompare(b.name)); }
+function renderBuild(){
+  const L=legends(), st=S.settings;
+  if(!L.length){ $("#legendSel").innerHTML="<option>Aucune Légende dans les données</option>"; return; }
+  if(!L.some(l=>l.name===st.legend)) st.legend=L[0].name;
+  $("#legendSel").innerHTML=L.map(l=>`<option value="${esc(l.name)}" ${l.name===st.legend?"selected":""}>${esc(l.name)} — ${(l.domains||[]).map(domFr).join(" / ")}${owned(l.name)?" ✓":""}</option>`).join("");
+  const lg=S.byName.get(st.legend);
+  const champs=S.cards.filter(c=>isChampionUnit(c)&&matchesLegend(c,lg)&&legalForLegend(c,lg));
+  if(!champs.some(c=>c.name===st.champ)) st.champ=(champs.find(c=>owned(c.name))||champs[0]||{}).name||"";
+  $("#champSel").innerHTML=champs.length?champs.map(c=>`<option ${c.name===st.champ?"selected":""}>${esc(c.name)}</option>`).join(""):"<option value=''>Aucun champion trouvé pour cette Légende</option>";
+  $("#pivotList").innerHTML=S.cards.filter(c=>legalForLegend(c,lg)).map(c=>`<option value="${esc(c.name)}">`).join("");
+  $("#pivotIn").value=st.pivot||"";
+  $$("#modeSeg button").forEach(b=>b.classList.toggle("on",b.dataset.m===st.mode));
+  $("#budgetBox").style.display=st.mode==="collection"?"block":"none";
+  $("#libreHint").style.display=st.mode==="libre"?"block":"none";
+  $("#budget").value=st.budget; updBudget();
+  $("#lockList").innerHTML = (S.locked.size||S.banned.size) ?
+    [...S.locked].map(n=>`<div class="row" style="margin:3px 0"><span class="tag lock">verrouillée</span><span class="grow">${esc(n)}</span><button class="btn sm" data-unpin="${esc(n)}">×</button></div>`).join("")+
+    [...S.banned].map(n=>`<div class="row" style="margin:3px 0"><span class="tag" style="color:var(--bad)">bannie</span><span class="grow">${esc(n)}</span><button class="btn sm" data-unpin="${esc(n)}">×</button></div>`).join("")
+    : '<span class="mut">Aucune.</span>';
+  const arch=Cerveau.archetypeFor(lg);
+  $("#brainInfo").innerHTML = arch ? `Cerveau : statistiques de tournoi « ${esc(arch.label||arch.legend)} » (${arch.n_decks} decks).`
+     : "Cerveau : pas de données de tournoi pour cette Légende, construction par heuristique (synergies et rôles). Les choix seront moins fiables.";
+}
+function updBudget(){ const v=+$("#budget").value; $("#budgetVal").textContent=v+" €";
+  $("#budgetHint").textContent = v===0?"0 € : uniquement les cartes que tu possèdes.":`Jusqu'à ${v} € d'achats, en priorité les cartes qui améliorent le plus le deck par euro.`+(S.meta&&S.meta.prices&&Object.keys(S.meta.prices).length?"":" (Prix estimés selon la rareté pour l'instant.)"); }
+$("#legendSel").addEventListener("change",e=>{ S.settings.legend=e.target.value; S.settings.champ=""; saveSettings(); renderBuild(); });
+$("#champSel").addEventListener("change",e=>{ S.settings.champ=e.target.value; saveSettings(); });
+$("#pivotIn").addEventListener("change",e=>{ const c=findCard(e.target.value); S.settings.pivot=c?c.name:""; e.target.value=S.settings.pivot; saveSettings(); });
+$("#modeSeg").addEventListener("click",e=>{ const b=e.target.closest("button"); if(!b) return; S.settings.mode=b.dataset.m; saveSettings(); renderBuild(); });
+$("#budget").addEventListener("input",e=>{ S.settings.budget=+e.target.value; saveSettings(); updBudget(); });
+$("#lockList").addEventListener("click",e=>{ const n=e.target.dataset.unpin; if(n==null) return; S.locked.delete(n); S.banned.delete(n); savePins(); renderBuild(); });
+$("#clearPins").addEventListener("click",()=>{ S.locked.clear(); S.banned.clear(); savePins(); renderBuild(); });
+function ctxNow(){
+  const lg=S.byName.get(S.settings.legend);
+  return { legend:lg, champion:S.byName.get(S.settings.champ)||null, pivot:S.settings.pivot||"", mode:S.settings.mode, budget:S.settings.budget, locked:S.locked, banned:S.banned };
+}
+function build(){
+  const ctx=ctxNow(); if(!ctx.legend) return toast("Choisis une Légende");
+  if(ctx.mode==="collection" && !Object.keys(S.collection).length){ $("#buildMsg").textContent="Ta collection est vide : passe en « Sans contrainte » ou ajoute des cartes."; return; }
+  S.deck=Cerveau.construire(ctx); store.set("lastDeck",{settings:S.settings});
+  $("#buildMsg").textContent=""; show("deck");
+}
+$("#buildGo").addEventListener("click",build);
+
+/* ----- Deck ----- */
+function groupOf(c){ return isChampionUnit(c)?"Champions":isUnit(c)?"Unités":/spell/.test(T(c))?"Sorts":/gear/.test(T(c))?"Équipements":"Autres"; }
+function renderDeck(){
+  const d=S.deck, box=$("#deckMain");
+  if(!d){ box.innerHTML='<div class="empty">Aucun deck pour l\'instant. Va dans <b>Construire</b>.</div>'; return; }
+  const legal = d.total===MAIN_SIZE;
+  const groups={}; d.main.forEach(m=>{ const c=S.byName.get(m.name); (groups[groupOf(c)] ||= []).push({m,c}); });
+  const order=["Champions","Unités","Sorts","Équipements","Autres"];
+  let h=`<div class="card"><div class="row"><div class="grow"><h2 style="margin:0">${esc(d.legend)}</h2>
+    <div class="small mut">Champion : ${esc(d.champion||"—")} · ${d.mode==="libre"?"sans contrainte":"ma collection"+(d.budget?` + ${d.budget} € max`:"")}</div></div></div>
+    <div class="kpis" style="margin-top:10px">
+      <div class="kpi"><b style="color:${legal?"var(--ok)":"var(--bad)"}">${d.total}/40</b><span>${legal?"deck légal":"cartes manquantes"}</span></div>
+      <div class="kpi"><b>${pct(d.proximity)}</b><span>proche de ${d.arch?"la version tournoi":"la version idéale"}</span></div>
+      <div class="kpi"><b>${eur(d.spent)}</b><span>${d.buyList.length} carte(s) à acheter</span></div>
+    </div>
+    ${d.arch?`<p class="small mut" style="margin:8px 0 0">Référence : ${esc(d.arch.label)} (${d.arch.n} decks de tournoi).</p>`:`<p class="small mut" style="margin:8px 0 0">Pas de données de tournoi : la version « idéale » est celle de l'heuristique.</p>`}
+    ${!legal?`<p class="small" style="color:var(--bad);margin:6px 0 0">Il manque ${MAIN_SIZE-d.total} carte(s) jouable(s) dans ta collection pour cette Légende. Augmente le budget ou ajoute des cartes.</p>`:""}
+    <div class="row" style="margin-top:10px"><button class="btn sm" id="copyDeck">Copier la decklist</button>${navigator.share?'<button class="btn sm" id="shareDeck">Partager</button>':""}<button class="btn sm" id="rebuild">Reconstruire</button></div></div>`;
+  h+=`<div class="card"><h2>Deck principal</h2>`;
+  for(const g of order){ if(!groups[g]) continue;
+    const items=groups[g].sort((a,b)=>(a.c.energy??0)-(b.c.energy??0)||a.c.name.localeCompare(b.c.name));
+    h+=`<h3>${g} (${items.reduce((a,x)=>a+x.m.count,0)})</h3><div class="list">`+items.map(({m,c})=>{
+      const tags=[ m.buy>0?`<span class="tag buy">${m.buy} à acheter</span>`:"", m.ownedUse>0&&m.buy===0?`<span class="tag ok">possédée</span>`:"", m.ownedUse>0&&m.buy>0?`<span class="tag ok">${m.ownedUse} possédée(s)</span>`:"",
+        S.locked.has(m.name)?`<span class="tag lock">verrouillée</span>`:"", m.substituteFor?`<span class="tag sub">remplaçante</span>`:"" ].join("");
+      return `<div class="item tap" data-n="${esc(m.name)}"><b style="width:22px">${m.count}×</b>${cardRow(c)}<div style="text-align:right">${tags}</div></div>`; }).join("")+`</div>`;
+  }
+  h+=`</div><div class="card"><h2>Runes (12)</h2>${d.runes.map(r=>`<div class="item"><b style="width:22px">${r.count}×</b>${dotsHtml([r.domain])}<span class="grow">${esc(r.name)}</span></div>`).join("")}
+    <p class="small mut">Réparties selon les domaines des cartes du deck.</p>
+    <h2 style="margin-top:12px">Champs de bataille (3)</h2>${d.battlefields.map(b=>`<div class="item"><span class="grow">${esc(b)}</span>${owned(b)?'<span class="tag ok">possédé</span>':""}</div>`).join("")||'<p class="mut small">Aucun champ de bataille dans les données.</p>'}</div>`;
+  if(d.buyList.length || (d.missingAfter && d.missingAfter.length)){
+    h+=`<div class="card"><h2>Liste d'achats</h2>`+
+      (d.buyList.length? d.buyList.map(b=>`<div class="item"><b style="width:22px">${b.k}×</b><span class="grow">${esc(b.name)}</span><span>${eur(b.k*b.unit)}${b.est?"*":""}</span></div>`).join("")+`<div class="item"><b class="grow">Total</b><b>${eur(d.spent)}</b></div>` : '<p class="small mut">Rien à acheter avec ce budget.</p>')+
+      (d.mode==="collection"&&d.missingAfter.length?`<h3>Pour aller plus loin (hors budget)</h3>`+d.missingAfter.slice(0,8).map(b=>`<div class="item"><b style="width:22px">${b.k}×</b><span class="grow">${esc(b.name)}</span><span class="mut">${eur(b.k*b.unit)}${b.est?"*":""}</span></div>`).join(""):"")+
+      (d.buyList.concat(d.missingAfter||[]).some(b=>b.est)?`<p class="small mut">* prix estimé selon la rareté, pas un prix réel.</p>`:"")+`</div>`;
+  }
+  box.innerHTML=h;
+  $("#copyDeck").onclick=()=>copyText(deckText(d));
+  if($("#shareDeck")) $("#shareDeck").onclick=()=>navigator.share({title:"Deck "+d.legend,text:deckText(d)}).catch(()=>{});
+  $("#rebuild").onclick=build;
+  box.querySelectorAll(".item.tap").forEach(el=>el.onclick=()=>openDetail(el.dataset.n));
+}
+function deckText(d){
+  return [`Légende : ${d.legend}`,`Champion : ${d.champion||"—"}`,`-- Deck principal (${d.total})`,
+    ...d.main.slice().sort((a,b)=>a.name.localeCompare(b.name)).map(m=>`${m.count} ${m.name}`),
+    `-- Runes (12)`, ...d.runes.map(r=>`${r.count} ${r.name}`), `-- Champs de bataille`, ...d.battlefields.map(b=>`1 ${b}`)].join("\n");
+}
+function detailHtml(name){
+  const d=S.deck, c=S.byName.get(name), ex=Cerveau.expliquer(name,d,ctxNow()), m=d.main.find(x=>x.name===name)||{};
+  return `<div class="detail">
+    <div class="row"><div class="grow"><h2 style="margin:0">${esc(c.name)}</h2><div class="small mut">${dotsHtml(c.domains)} ${esc(TYPE_FR(c))} · coût ${c.energy??"–"}${c.might!=null?" · puissance "+c.might:""} · ${esc(c.rarity||"")}</div></div><b>${m.count||0}×</b></div>
+    ${c.img?`<img src="${esc(c.img)}" alt="${esc(c.name)}" loading="lazy" onerror="this.remove()">`:""}
+    ${c.text?`<div class="txt">${esc(c.text)}</div>`:""}
+    <div class="why"><b>Les chiffres</b>${ex.chiffres}</div>
+    <div class="why"><b>Son rôle</b>${ex.role.map(r=>`<span class="tag">${esc(r)}</span>`).join("")}</div>
+    <div class="why"><b>Ses synergies</b>${ex.synergies.length?ex.synergies.map(s=>`<div class="small">• ${s}</div>`).join(""):'<span class="small mut">Aucune synergie évidente détectée dans le texte. C\'est une carte « de base » qui remplit un rôle.</span>'}</div>
+    <div class="why"><b>Si tu l'enlèves</b>${ex.remplacantes.length?`<div class="small mut">Remplaçantes possibles (même rôle, coût proche) :</div>`+ex.remplacantes.map(x=>`<div class="item small"><div class="cost">${x.energy??"–"}</div><span class="grow">${esc(x.name)}</span>${owned(x.name)?'<span class="tag ok">possédée</span>':""}</div>`).join(""):'<span class="small mut">Pas de remplaçante évidente : cette carte est difficile à remplacer.</span>'}</div>
+    <div class="row" style="margin-top:12px">
+      <button class="btn sm" data-act="lock">${S.locked.has(name)?"Déverrouiller":"Verrouiller"}</button>
+      <button class="btn sm" data-act="ban">Bannir et reconstruire</button>
+    </div></div>`;
+}
+function openDetail(name){
+  const wide=matchMedia("(min-width:900px)").matches;
+  const host= wide ? $("#deckSide") : $("#sheetPan");
+  host.innerHTML=(wide?"":'<div class="row" style="justify-content:flex-end;margin:-4px 0 6px"><button class="btn sm" id="sheetClose">Fermer ✕</button></div>')+detailHtml(name);
+  if(!wide) host.querySelector("#sheetClose").onclick=closeSheet;
+  host.querySelector('[data-act="lock"]').onclick=()=>{ S.locked.has(name)?S.locked.delete(name):S.locked.add(name); S.banned.delete(name); savePins(); toast(S.locked.has(name)?"Verrouillée : elle restera au prochain calcul":"Déverrouillée"); openDetail(name); renderDeck(); };
+  host.querySelector('[data-act="ban"]').onclick=()=>{ S.banned.add(name); S.locked.delete(name); savePins(); closeSheet(); build(); toast("Carte bannie, deck reconstruit"); };
+  if(!wide) $("#sheet").classList.add("on");
+}
+function closeSheet(){ $("#sheet").classList.remove("on"); }
+$("#sheet .bg").addEventListener("click",closeSheet);
+
+/* ----- Comprendre : le squelette du deck ----- */
+function skeleton(entries){ // entries: [{name,count}]
+  const roles={}, curve={}, types={Unités:0,Sorts:0,Équipements:0}, doms={}; let n=0;
+  for(const {name,count} of entries){ const c=S.byName.get(name); if(!c) continue; n+=count;
+    rolesOf(c).forEach(r=>roles[r]=(roles[r]||0)+count);
+    const b=Math.min(7,c.energy??0); curve[b]=(curve[b]||0)+count;
+    const g=isUnit(c)?"Unités":/spell/.test(T(c))?"Sorts":"Équipements"; types[g]+=count;
+    (c.domains||[]).forEach(d=>doms[d]=(doms[d]||0)+count); }
+  return {roles,curve,types,doms,n};
+}
+function gamePlan(sk){
+  const r=k=>(sk.roles[k]||0)/Math.max(1,sk.n);
+  const low=((sk.curve[0]||0)+(sk.curve[1]||0)+(sk.curve[2]||0))/Math.max(1,sk.n);
+  const lines=[];
+  if(low>=.45 && r("Agression")+r("Début de partie")>=.3) lines.push("<b>Agressif</b> : beaucoup de cartes pas chères pour poser vite des unités et prendre les champs de bataille avant l'adversaire.");
+  if(r("Élimination")+r("Contrôle")>=.3) lines.push("<b>Contrôle</b> : beaucoup de réponses (élimination, étourdissement). Le plan est de gêner l'adversaire puis de gagner en fin de partie.");
+  if(r("Pioche")>=.15) lines.push("<b>Avantage de cartes</b> : le deck pioche souvent, ce qui l'aide sur les parties longues.");
+  if(r("Gros corps")>=.2) lines.push("<b>Puissance brute</b> : des unités imposantes pour tenir et gagner les combats.");
+  if(!lines.length) lines.push("<b>Équilibré</b> : pas de rôle dominant, le deck s'adapte à la partie.");
+  return lines;
+}
+function renderLearn(){
+  const d=S.deck, box=$("#learnMain");
+  if(!d){ box.innerHTML='<div class="empty">Construis un deck pour voir son squelette : rôles, courbe de coût, plan de jeu.</div>'; return; }
+  const sk=skeleton(d.main);
+  // Référence : la moyenne des decks de tournoi (inclusion × exemplaires) si disponible, sinon la version idéale
+  const arch=Cerveau.archetypeFor(S.byName.get(d.legend));
+  const refEntries = arch ? arch.cards.map(x=>({name:x.name,count:x.inclusion*(x.avg_copies||1)})) : d.ideal;
+  const ref=skeleton(refEntries); const scale=sk.n/Math.max(1,ref.n);
+  const maxC=Math.max(1,...Object.values(sk.curve),...Object.values(ref.curve).map(v=>v*scale));
+  const roleList=Object.entries(sk.roles).sort((a,b)=>b[1]-a[1]);
+  box.innerHTML=`
+   <div class="card"><h2>Plan de jeu</h2>${gamePlan(sk).map(l=>`<p style="margin:6px 0">${l}</p>`).join("")}
+     <p class="small mut">Déduit des rôles et de la courbe de coût du deck. Compare plusieurs decks : les proportions qui reviennent sont celles qui marchent.</p></div>
+   <div class="card"><h2>Courbe de coût</h2>
+     <div class="hist">${[0,1,2,3,4,5,6,7].map(b=>{const v=sk.curve[b]||0, rv=(ref.curve[b]||0)*scale;
+       return `<div><span>${v||""}</span><div style="position:relative;width:100%;flex:1;display:flex;align-items:flex-end">
+         <i style="height:${v/maxC*100}%;position:absolute;left:0;right:0;bottom:0"></i>
+         <i class="ref" style="height:${rv/maxC*100}%;position:absolute;left:0;right:0;bottom:0"></i></div>${b===7?"7+":b}</div>`}).join("")}</div>
+     <p class="small mut">Barres : ton deck. Pointillés : ${arch?"la moyenne des decks de tournoi":"la version idéale"}, ramenée à 40 cartes.</p></div>
+   <div class="card"><h2>Composition</h2>
+     ${Object.entries(sk.types).map(([k,v])=>{const rv=Math.round((ref.types[k]||0)*scale);
+       return `<div class="row small" style="margin:6px 0"><span style="width:100px">${k}</span><div class="bar grow"><i style="width:${v/40*100}%"></i></div><b style="width:28px;text-align:right">${v}</b><span class="mut" style="width:62px">réf. ${rv}</span></div>`}).join("")}
+     <h3>Rôles</h3>
+     ${roleList.map(([k,v])=>`<div class="row small" style="margin:5px 0"><span style="width:120px">${esc(k)}</span><div class="bar grow"><i style="width:${v/40*100}%;background:var(--acc2)"></i></div><b style="width:28px;text-align:right">${v}</b></div>`).join("")}
+     <p class="small mut">Une carte peut avoir plusieurs rôles.</p>
+     <h3>Domaines</h3>${Object.entries(sk.doms).map(([k,v])=>`<span class="tag">${dotsHtml([k])} ${esc(domFr(k))} : ${v}</span>`).join(" ")}</div>`;
+}
+
+/* ----- Démarrage ----- */
+(async function init(){
+  await loadCards(); await loadMeta(); setStatus(); renderCollection();
+  if("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(()=>{});
+})();
+</script>
+</body>
+</html>
