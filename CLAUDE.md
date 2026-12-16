@@ -25,6 +25,7 @@ sw.js             service worker (hors ligne). Changer CACHE ("forge-vN") quand 
 data/cards.json   cartes brutes de l'API Riftcodex (généré, ne pas éditer à la main)
 data/meta.json    statistiques de tournoi (généré par build_meta.py)
 data/decks/       decklists de tournoi en entrée (format décrit en tête de build_meta.py)
+pipeline/add_deck.py   saisie manuelle des decklists (texte → JSON vérifié, noms de cartes canoniques) ; --verifier revérifie data/decks/
 pipeline/         scripts Python, bibliothèque standard uniquement pour l'instant
 .github/workflows/update-data.yml   tourne chaque jour : fetch_cards.py puis build_meta.py, et commit data/
 ```
@@ -38,6 +39,7 @@ Flux : API Riftcodex → `fetch_cards.py` → `data/cards.json` ; decklists → 
 - **Règles de construction** (règle 103 des règles officielles) : 1 Légende, deck principal de 40 cartes dont le Champion choisi (tag correspondant à la Légende), 3 exemplaires maximum par nom, cartes dans les domaines de la Légende, cartes Signature seulement avec leur Légende, 12 runes, 3 champs de bataille différents.
 - Le texte des cartes est en anglais ; l'interface est en français.
 - Le robot GitHub commit `data/` chaque jour : faire `git pull` avant de commencer et avant de pousser.
+- **Source des decklists** : RiftDecks.com refuse la récupération automatique par les services concurrents et bloque les robots IA (robots.txt) : ne pas la récupérer automatiquement. Saisie manuelle via `add_deck.py` en attendant ; une demande d'autorisation au site reste possible.
 - Ne pas récupérer de decklists sur un site sans avoir vérifié ses conditions d'utilisation.
 
 ## Tester
@@ -45,6 +47,7 @@ Flux : API Riftcodex → `fetch_cards.py` → `data/cards.json` ; decklists → 
 ```
 python -m http.server 8000      # puis ouvrir http://localhost:8000
 python pipeline/fetch_cards.py
+python pipeline/add_deck.py --verifier
 python pipeline/build_meta.py
 ```
 Vérifier l'interface en largeur téléphone (~390 px) et PC (≥ 900 px) : la mise en page change à 900 px.

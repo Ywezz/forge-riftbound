@@ -1,0 +1,30 @@
+# Modèle de saisie d'une decklist — à copier, remplir, puis :
+#     python pipeline/add_deck.py mon_fichier.txt
+# Les lignes qui commencent par # sont ignorées.
+
+# --- Infos du tournoi -------------------------------------------------
+date: 2026-11-30
+# Écrire la date au format AAAA-MM-JJ.
+tournoi: Regional Paris
+placement: 3
+# placement : un nombre entier, 1 = vainqueur (facultatif).
+source: noté sur place / lien de la page d'où vient la liste
+# source : d'où vient la decklist (facultatif, mais utile pour retrouver l'origine de chaque donnée).
+champion: Vi - Destructive
+# champion : seulement s'il y a plusieurs Champions de la Légende dans le deck.
+
+# --- Cartes : une par ligne, dans n'importe quel ordre ----------------
+# Formats acceptés : "3 Nom", "3x Nom", "Nom x3", ou "Nom" seul (= 1 exemplaire).
+# Le script range tout seul la Légende, les runes et les champs de bataille.
+# Pas besoin de majuscules ni de ponctuation exactes : il propose le bon nom en cas de faute.
+Vi - Piltover Enforcer
+3 Vi - Destructive
+3 Red Brambleback
+6 Fury Rune
+6 Order Rune
+Star Spring
+Black Flame Altar
+Trapping Grounds
+
+# Pour saisir plusieurs decks dans le même fichier, sépare-les par une ligne :
+# ---
