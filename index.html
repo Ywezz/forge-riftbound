@@ -289,7 +289,8 @@ function normApi(x){
   return { id:x.id, name, type:cl.type||"", supertype:cl.supertype||"", rarity:(cl.rarity||"").toLowerCase(),
     domains:cl.domain||[], energy:at.energy, power:at.power, might:at.might,
     text:(x.text&&x.text.plain)||"", tags:x.tags||[], set:(x.set&&x.set.label)||"", setId:(x.set&&x.set.set_id)||"",
-    img:(x.media&&x.media.image_url)||"", signature:false, alt:variant, isNew:!!x.new };
+    img:(x.media&&x.media.image_url)||"", signature:false, alt:variant, isNew:!!x.new,
+    provisional:!!md.provisional };  // carte déduite des decklists (data/cards_extra.json), en attendant Riftcodex
 }
 // Accepte : liste brute de l'API, {items:[...]}, ou liste déjà normalisée.
 function ingestCards(raw, source){
@@ -318,7 +319,11 @@ async function fetchAllFromApi(){
 async function loadCards(force=false){
   // Ordre : 1) data/cards.json (produit par le pipeline)  2) cache local  3) API Riftcodex  4) démo
   if(!force){
-    try{ const j=await fetchJson("data/cards.json",8000); ingestCards(j,"data/cards.json"); store.set("cardsCache",{t:Date.now(),cards:S.cards}); return; }catch(e){}
+    try{ const j=await fetchJson("data/cards.json",8000);
+         // Cartes provisoires (dernière extension pas encore dans Riftcodex), présentes seulement en local avec les données privées.
+         let extra=[]; try{ extra=await fetchJson("data/cards_extra.json",4000); }catch(_){}
+         ingestCards((Array.isArray(j)?j:(j.items||j.cards||[])).concat(extra), "data/cards.json"+(extra.length?` + ${extra.length} provisoires`:""));
+         store.set("cardsCache",{t:Date.now(),cards:S.cards}); return; }catch(e){}
     const c=store.get("cardsCache",null);
     if(c && c.cards && c.cards.length){ ingestCards(c.cards,"cache du "+new Date(c.t).toLocaleDateString("fr-FR")); return; }
   }
@@ -394,7 +399,7 @@ const isToken = c => /token/.test(T(c));
 const isUnit = c => /\bunit\b/.test(T(c));
 const isChampionUnit = c => isUnit(c) && /champion/.test(T(c));
 const isSignature = c => /signature/.test(T(c)) || (c.signature && c.set==="Démo");
-const isMain = c => !isLegend(c)&&!isRune(c)&&!isBattlefield(c)&&!isToken(c) && /unit|spell|gear/.test(T(c));
+const isMain = c => !isLegend(c)&&!isRune(c)&&!isBattlefield(c)&&!isToken(c) && (/unit|spell|gear/.test(T(c)) || (c.provisional && !c.type));
 function champTags(legend){
   if(legend.tags && legend.tags.length) return legend.tags.map(norm);
   return [norm(legend.name.split(/[,\-–]/)[0])];
@@ -593,6 +598,7 @@ const Cerveau = {
     const out={};
     // Chiffres
     if(e) out.chiffres=`Présente dans ${pct(e.inclusion)} des ${arch.n_decks} decks de tournoi « ${esc(arch.label||arch.legend)} », en moyenne ${(e.avg_copies||1).toLocaleString("fr-FR",{maximumFractionDigits:1})} exemplaire(s).`+(hasRealMeta()?` <span class="small mut">(${TOPDECK_CREDIT})</span>`:"");
+    else if(c.provisional) out.chiffres="Carte de la dernière extension, pas encore dans la base de cartes : son type et ses domaines sont déduits des decks de tournoi, son coût et son texte sont inconnus.";
     else if(c.isNew) out.chiffres="Carte récente : pas encore de données de tournoi. Elle est choisie par ressemblance avec des cartes déjà jouées.";
     else if(arch) out.chiffres="Cette carte n'apparaît pas dans les decks de tournoi de cet archétype. Elle est là parce qu'elle est dans ta collection ou par heuristique.";
     else out.chiffres="Pas encore de données de tournoi pour cette Légende : choix par heuristique (synergie, rôle, coût).";
@@ -645,10 +651,10 @@ function show(v){
 $("#tabs").addEventListener("click",e=>{ const b=e.target.closest("button"); if(b) show(b.dataset.v); });
 
 /* ----- Collection ----- */
-const TYPE_FR = c => isLegend(c)?"Légende":isBattlefield(c)?"Champ de bataille":isRune(c)?"Rune":isChampionUnit(c)?"Champion":isUnit(c)?"Unité":/spell/.test(T(c))?(isSignature(c)?"Sort Signature":"Sort"):/gear/.test(T(c))?"Équipement":c.type;
+const TYPE_FR = c => (c.provisional && !c.type)?"Type inconnu":isLegend(c)?"Légende":isBattlefield(c)?"Champ de bataille":isRune(c)?"Rune":isChampionUnit(c)?"Champion":isUnit(c)?"Unité":/spell/.test(T(c))?(isSignature(c)?"Sort Signature":"Sort"):/gear/.test(T(c))?"Équipement":c.type;
 function cardRow(c, extra=""){
   return `<div class="cost">${c.energy??"–"}</div>
-    <div class="grow"><div class="nm">${esc(c.name)} ${c.isNew?'<span class="tag new">nouvelle</span>':""}</div>
+    <div class="grow"><div class="nm">${esc(c.name)} ${c.provisional?'<span class="tag new" title="Carte déduite des decklists : coût, texte et image inconnus en attendant la base Riftcodex">provisoire</span>':c.isNew?'<span class="tag new">nouvelle</span>':""}</div>
     <div class="small mut">${dotsHtml(c.domains)} ${esc(TYPE_FR(c))}${c.might!=null?" · puissance "+c.might:""}${extra}</div></div>`;
 }
 function renderCollection(){

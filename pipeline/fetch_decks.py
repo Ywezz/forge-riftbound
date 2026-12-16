@@ -15,16 +15,19 @@ format décrit en tête de build_meta.py, avec ces champs en plus :
   "source": "topdeck.gg", "tid": identifiant du tournoi,
   "players": nombre de joueurs classés, "top_cut": taille du top cut (0 = aucun),
   "wins", "losses", "draws", "win_rate": résultats du joueur,
-  "unknown_cards": cartes absentes de data/cards.json (extension pas encore dans
-                   l'API Riftcodex), gardées avec l'orthographe de TopDeck.
+  "unknown_cards": cartes absentes de data/cards.json et de data/cards_extra.json
+                   (extension pas encore dans l'API Riftcodex), gardées avec l'orthographe de TopDeck.
+Les identifiants TopDeck de ces cartes inconnues (ex. "RAD-032" : extension et numéro)
+sont gardés dans data/topdeck_cards.json, pour infer_cards.py.
 "placement" = rang dans le classement final renvoyé par l'API (1 = vainqueur).
 
 Les tournois récents sont réécrits à chaque passage (decks publiés en retard) ;
 les plus anciens ne sont plus touchés une fois enregistrés.
 
 Usage :
-  python pipeline/fetch_decks.py            les 14 derniers jours
-  python pipeline/fetch_decks.py 365        rattrapage sur un an
+  python pipeline/fetch_decks.py                   les 14 derniers jours
+  python pipeline/fetch_decks.py 365               rattrapage sur un an
+  python pipeline/fetch_decks.py 90 --relire       relit aussi les tournois déjà enregistrés
 Clé : variable d'environnement TOPDECK_API_KEY. Bibliothèque standard uniquement.
 """
 from __future__ import annotations
@@ -40,10 +43,11 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from add_deck import DECKS_DIR, MAIN_SIZE, MAX_COPIES, RUNES, BATTLEFIELDS, load_book  # noqa: E402
+from add_deck import DECKS_DIR, MAIN_SIZE, MAX_COPIES, RUNES, BATTLEFIELDS, ROOT, load_book  # noqa: E402
 
 API = "https://topdeck.gg/api/v2/tournaments"
 REFRESH_DAYS = 14  # un tournoi plus récent que ça est réécrit à chaque passage
+IDS = ROOT / "data" / "topdeck_cards.json"  # {nom de carte inconnue: identifiant TopDeck}
 
 
 def query(days: int) -> list[dict]:
@@ -72,21 +76,24 @@ def query(days: int) -> list[dict]:
     raise SystemExit("TopDeck.gg inaccessible")
 
 
-def convert(obj: dict, book) -> tuple[dict | None, str]:
-    """deckObj de TopDeck → deck au format build_meta (sans date ni tournoi). Renvoie (deck, raison du refus)."""
+def convert(obj: dict, book, ids: dict | None = None) -> tuple[dict | None, str]:
+    """deckObj de TopDeck → deck au format build_meta (sans date ni tournoi). Renvoie (deck, raison du refus).
+    Si ids est donné, y note l'identifiant TopDeck de chaque carte inconnue."""
     unknown: set[str] = set()
 
-    def name(n: str) -> str:
+    def name(n: str, v: dict | None) -> str:
         c = book.get(n)
         if c is None:
             unknown.add(n)
+            if ids is not None and (v or {}).get("id"):
+                ids[n] = v["id"]
             return n
         return c["name"]
 
     def zone(z: str) -> dict[str, int]:
         out: dict[str, int] = {}
         for n, v in (obj.get(z) or {}).items():
-            k = name(n)
+            k = name(n, v)
             out[k] = out.get(k, 0) + int((v or {}).get("count", 0))
         return out
 
@@ -126,8 +133,9 @@ def write(path: Path, decks: list[dict]) -> None:
                     encoding="utf-8")
 
 
-def main(days: int) -> None:
+def main(days: int, reread: bool = False) -> None:
     book = load_book()
+    ids: dict = json.loads(IDS.read_text(encoding="utf-8")) if IDS.exists() else {}
     tournaments = query(days)
     today = date.today()
     refused: Counter = Counter()
@@ -139,7 +147,7 @@ def main(days: int) -> None:
             continue
         d = datetime.fromtimestamp(t.get("startDate", 0), tz=timezone.utc).date()
         path = DECKS_DIR / f"topdeck_{d.isoformat()}_{t['TID']}.json"
-        if path.exists() and (today - d).days > REFRESH_DAYS:
+        if path.exists() and (today - d).days > REFRESH_DAYS and not reread:
             n_skip += 1
             continue
         standings = t.get("standings") or []
@@ -147,7 +155,7 @@ def main(days: int) -> None:
         for rank, s in enumerate(standings, 1):
             if not s.get("deckObj"):
                 continue
-            deck, why = convert(s["deckObj"], book)
+            deck, why = convert(s["deckObj"], book, ids)
             if deck is None:
                 refused[why] += 1
                 continue
@@ -169,6 +177,7 @@ def main(days: int) -> None:
             n_files += 1
             n_decks += len(decks)
 
+    IDS.write_text(json.dumps(dict(sorted(ids.items())), ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     print(f"{len(tournaments)} tournoi(s) sur {days} jours → {n_decks} deck(s) dans {n_files} fichier(s)"
           f" ({n_skip} tournoi(s) déjà enregistrés, non relus)")
     if refused:
@@ -179,4 +188,5 @@ def main(days: int) -> None:
 
 
 if __name__ == "__main__":
-    main(int(sys.argv[1]) if len(sys.argv) > 1 else REFRESH_DAYS)
+    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    main(int(args[0]) if args else REFRESH_DAYS, reread="--relire" in sys.argv)

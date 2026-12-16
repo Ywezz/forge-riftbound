@@ -1,7 +1,7 @@
 // Service worker : l'appli marche hors ligne une fois chargée.
 // L'interface est servie depuis le cache ; les données (data/*.json) sont
 // d'abord demandées au réseau, puis au cache si on est hors ligne.
-const CACHE = "forge-v3";
+const CACHE = "forge-v4";
 const SHELL = ["./", "index.html", "manifest.webmanifest", "icon.svg"];
 
 self.addEventListener("install", e => {

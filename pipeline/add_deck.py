@@ -34,6 +34,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 CARDS = ROOT / "data" / "cards.json"
+CARDS_EXTRA = ROOT / "data" / "cards_extra.json"  # cartes provisoires déduites des decks (infer_cards.py), privé
 DECKS_DIR = ROOT / "data" / "decks"
 
 MAIN_SIZE, RUNES, MAX_COPIES, BATTLEFIELDS = 40, 12, 3, 3
@@ -83,6 +84,14 @@ class CardBook:
             if cur is None or (cur["alt"] and not alt):
                 self.by_key[k] = card
 
+    def add_missing(self, raw: list[dict]) -> int:
+        """Ajoute des cartes (provisoires) seulement si leur nom n'existe pas déjà."""
+        before = len(self.by_key)
+        extra = CardBook(raw)
+        for k, c in extra.by_key.items():
+            self.by_key.setdefault(k, c)
+        return len(self.by_key) - before
+
     def get(self, name: str) -> dict | None:
         return self.by_key.get(norm(SUFFIX.sub("", name)))
 
@@ -91,10 +100,14 @@ class CardBook:
         return [self.by_key[k]["name"] for k in keys]
 
 
-def load_book() -> CardBook:
+def load_book(extra: bool = True) -> CardBook:
+    """Cartes de data/cards.json, plus (si extra) les cartes provisoires de data/cards_extra.json."""
     if not CARDS.exists():
         raise SystemExit("data/cards.json introuvable : lance d'abord python pipeline/fetch_cards.py")
-    return CardBook(json.loads(CARDS.read_text(encoding="utf-8")))
+    book = CardBook(json.loads(CARDS.read_text(encoding="utf-8")))
+    if extra and CARDS_EXTRA.exists():
+        book.add_missing(json.loads(CARDS_EXTRA.read_text(encoding="utf-8")))
+    return book
 
 
 # ---------------------------------------------------------------- lecture du texte

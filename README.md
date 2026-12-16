@@ -14,6 +14,7 @@ data/meta.json             statistiques de tournoi (privé, absent du dépôt pu
 data/decks/                decklists de tournoi (privé, absent du dépôt public)
 pipeline/fetch_cards.py    ✅ télécharge les cartes (API Riftcodex)
 pipeline/build_meta.py     🧠 version 0 + TODO : la partie data science
+pipeline/infer_cards.py    ✅ cartes provisoires déduites des decks (extension absente de Riftcodex)
 pipeline/add_deck.py       ✅ saisie manuelle de decklists (texte → JSON vérifié)
 pipeline/modele_deck.txt   modèle de saisie à copier
 pipeline/fetch_decks.py    ✅ decklists de tournoi via l'API TopDeck.gg (lancé par le dépôt privé)
@@ -44,7 +45,7 @@ Forge was created under Riot Games' "Legal Jibber Jabber" policy using assets ow
 
 ### Le dépôt privé `forge-data`
 
-Il contient la clé TopDeck (secret `TOPDECK_API_KEY`), les decks et `meta.json`. Son robot quotidien récupère le code public, lance `fetch_decks.py` puis `build_meta.py`, et enregistre le résultat en privé.
+Il contient la clé TopDeck (secret `TOPDECK_API_KEY`), les decks et `meta.json`. Son robot quotidien récupère le code public, lance `fetch_decks.py`, `infer_cards.py` puis `build_meta.py`, et enregistre le résultat en privé (decks, `meta.json`, cartes provisoires).
 
 Pour utiliser l'appli avec les vraies données, sur ton ordinateur :
 
@@ -85,6 +86,6 @@ Côté appli, la partie qui décide est isolée dans `index.html`, section `4. C
 
 ## Limites connues
 
-- Les cartes de la dernière extension peuvent manquer dans l'API Riftcodex (Radiance, en décembre 2026) : les decks TopDeck qui les jouent sont gardés, avec ces cartes listées dans `unknown_cards`.
+- Les cartes de la dernière extension peuvent manquer dans l'API Riftcodex (Radiance, en décembre 2026). En attendant, `infer_cards.py` les déduit des decks de tournoi (`data/cards_extra.json`, privé) : type d'après la zone où elles sont jouées, domaines d'après les Légendes qui les jouent. Leur coût, texte et image restent inconnus ; l'appli les marque « provisoire ». L'API officielle de Riot (`riftbound-content-v1`) n'est pas accessible avec une clé de développement (403).
 - Les prix sont **estimés selon la rareté** tant que `meta.json` ne contient pas de vrais prix.
 - La version en ligne n'a pas les statistiques de tournoi (elles sont privées) : elle construit par heuristique (synergies, rôles, coût), donc ses choix sont moins fiables que la version locale.

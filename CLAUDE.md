@@ -26,10 +26,11 @@ data/cards.json   cartes brutes de l'API Riftcodex (généré, ne pas éditer à
 data/meta.json    statistiques de tournoi (généré par build_meta.py) — PRIVÉ, ignoré par git ici
 data/decks/       decklists de tournoi en entrée (format décrit en tête de build_meta.py) — PRIVÉ, ignoré par git ici
 pipeline/fetch_decks.py  decklists via l'API TopDeck.gg (secret TOPDECK_API_KEY), un fichier data/decks/topdeck_<date>_<TID>.json par tournoi
+pipeline/infer_cards.py  cartes provisoires déduites des decks → data/cards_extra.json (privé) ; l'appli et add_deck.py les ajoutent à cards.json
 pipeline/add_deck.py   saisie manuelle des decklists (texte → JSON vérifié, noms de cartes canoniques) ; --verifier revérifie data/decks/
 pipeline/         scripts Python, bibliothèque standard uniquement pour l'instant
 .github/workflows/update-data.yml   tourne chaque jour : fetch_cards.py, commit data/cards.json
-Dépôt privé Ywezz/forge-data : secret TOPDECK_API_KEY, robot quotidien qui récupère ce code, lance fetch_decks.py puis build_meta.py, et commit decks + meta.json en privé
+Dépôt privé Ywezz/forge-data : secret TOPDECK_API_KEY, robot quotidien qui récupère ce code, lance fetch_decks.py, infer_cards.py puis build_meta.py, et commit decks + meta.json + cards_extra.json + topdeck_cards.json en privé
 ```
 
 Flux : API Riftcodex → `fetch_cards.py` → `data/cards.json` ; API TopDeck.gg → `fetch_decks.py` (+ saisie manuelle `add_deck.py`) → `data/decks/` → `build_meta.py` → `data/meta.json` ; l'appli lit les deux. Si un champ `score` existe pour une carte dans `meta.json`, l'appli l'utilise à la place du taux d'inclusion.
@@ -46,7 +47,7 @@ Flux : API Riftcodex → `fetch_cards.py` → `data/cards.json` ; API TopDeck.gg
 - Le robot GitHub commit `data/` chaque jour : faire `git pull` avant de commencer et avant de pousser.
 - **Source des decklists : TopDeck.gg** (API officielle gratuite). Leurs Developer Terms imposent : crédit « Data provided by TopDeck.gg » avec lien visible là où les données apparaissent (`TOPDECK_CREDIT` dans `index.html`), clé secrète (jamais dans le code ni l'appli), aucun usage commercial, minimum de données personnelles (**ne jamais enregistrer de pseudo ni d'identifiant de joueur**), 5 recherches de tournois par minute. L'API attend la clé seule dans `Authorization`, sans « Bearer ».
 - RiftDecks.com refuse la récupération automatique par les services concurrents et bloque les robots IA (robots.txt) : ne pas l'utiliser.
-- Les champs en plus des decks TopDeck (`players`, `top_cut`, `wins`, `win_rate`, `unknown_cards`…) sont décrits en tête de `fetch_decks.py`. Les cartes de la dernière extension peuvent manquer dans Riftcodex : elles sont listées dans `unknown_cards`.
+- Les champs en plus des decks TopDeck (`players`, `top_cut`, `wins`, `win_rate`, `unknown_cards`…) sont décrits en tête de `fetch_decks.py`. Les cartes de la dernière extension peuvent manquer dans Riftcodex : `infer_cards.py` en fait des cartes provisoires (`metadata.provisional`, type et domaines déduits, coût et texte inconnus), remplacées dès que Riftcodex les a. L'API officielle Riot `riftbound-content-v1` refuse les clés de développement (403) : il faudrait une appli enregistrée et approuvée.
 - Ne pas récupérer de decklists sur un site sans avoir vérifié ses conditions d'utilisation.
 
 ## Tester

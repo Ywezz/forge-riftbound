@@ -5,5 +5,7 @@ __pycache__/
 # Données de tournoi : privées (dépôt forge-data), jamais dans ce dépôt public.
 # Voir « Données et conformité » dans le README.
 data/meta.json
+data/cards_extra.json
+data/topdeck_cards.json
 data/decks/*
 !data/decks/.gitkeep
