@@ -109,7 +109,7 @@ def card_stats(decks: list[dict]) -> list[dict]:
 
 
 def synergies(decks: list[dict], min_support: int = 20) -> dict[str, dict[str, list[list]]]:
-    """Lift calculé par Légende, présence et nombre d'exemplaires, seuil de 20 decks, lift minimum 1.2, 10 partenaires maximum."""
+    """Lift calculé par Légende, présence, seuil de 20 decks, lift minimum 1.2, 10 partenaires maximum."""
     out = {}
     groups: dict[str, list[dict]] = defaultdict(list)
     for d in decks:
