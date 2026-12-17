@@ -28,7 +28,7 @@ Format de sortie (data/meta.json) :
       "cards": [{"name": "...", "inclusion": 0.92, "avg_copies": 2.8, "score": 87.0?}],
       "battlefields": [{"name": "...", "inclusion": 0.6}]
   }],
-  "synergies": {"Carte A": [["Carte B", 2.4], ...]},   # lift de co-occurrence
+  "synergies": {"Légende": {"Carte A": [["Carte B", 2.4], ...]}},   # lift de co-occurrence, par Légende
   "roles": {"Carte A": ["Élimination", "Pioche"]},     # facultatif, sinon l'appli devine
   "prices": {"Carte A": 1.2}                            # en euros, facultatif
 }
