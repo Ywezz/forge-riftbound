@@ -108,49 +108,40 @@ def card_stats(decks: list[dict]) -> list[dict]:
     return sorted(out, key=lambda c: -c["inclusion"])
 
 
-def synergies(decks: list[dict], min_support: int = 3) -> dict[str, list[list]]:
-    """TODO (Flo) : co-occurrence entre cartes, mesurée par le lift
-    P(A et B) / (P(A) P(B)), pour expliquer « souvent jouée avec ».
-    Pense à un seuil de support minimum, sinon le lift explose sur les cartes rares.
-    """
+def synergies(decks: list[dict], min_support: int = 20) -> dict[str, dict[str, list[list]]]:
+    """Lift calculé par Légende, présence et nombre d'exemplaires, seuil de 20 decks, lift minimum 1.2, 10 partenaires maximum."""
     out = {}
-    # 1. Grouper les decks par Légende (d["legend"]).
-    #    Plutôt directement ici que via group_archetypes(), qui changera si tu fais du clustering.
-    for legend, ds in group_archetypes(decks).items():
+    groups: dict[str, list[dict]] = defaultdict(list)
+    for d in decks:
+        groups[d["legend"]].append(d)
+    for legend, ds in groups.items():
         N = len(ds)                     # nombre de decks de cette Légende
         n_card = Counter()              # carte → nb de decks qui la jouent
         n_pair = Counter()              # (A, B) → nb de decks qui jouent A et B
 
         for d in ds:
             cartes = sorted(set(d["main"]))   # présence, pas exemplaires ; trié pour que (A, B) soit toujours dans le même ordre
-            # TODO : compter chaque carte
             for c in cartes:
                 n_card[c] += 1
-            # TODO : compter chaque paire avec combinations
             for a, b in combinations(cartes, 2):
                 n_pair[(a, b)] += 1
 
         res = defaultdict(list)
         for (a, b), nab in n_pair.items():
-            # TODO : appliquer le seuil de support
             if nab < min_support:
                 continue
-            # TODO : calculer le lift (attention au N !)
             p_ab = nab / N
             p_a = n_card[a] / N
             p_b = n_card[b] / N
             lift = p_ab / (p_a * p_b) if p_a * p_b > 0 else 0
-            # TODO : le lift est symétrique → ajouter b à la liste de a ET a à la liste de b
             res[a].append((b, lift))
             res[b].append((a, lift))
 
-        # TODO : trier chaque liste par lift décroissant, garder les k meilleures (combien ?)
         for a in res:
             res[a].sort(key=lambda x: -x[1])
             res[a] = res[a][:10]  # garder les 10 meilleures synergies
-        # TODO : arrondir les lifts, ignorer les lifts ≤ 1 ? (à toi de voir)
         for a in res:
-            res[a] = [[b, round(lift, 2)] for b, lift in res[a] if lift > 1]
+            res[a] = [[b, round(lift, 2)] for b, lift in res[a] if lift > 1.2]
 
         out[legend] = res
     return out
