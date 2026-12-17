@@ -33,7 +33,7 @@ pipeline/         scripts Python, bibliothèque standard uniquement pour l'insta
 Dépôt privé Ywezz/forge-data : secret TOPDECK_API_KEY, robot quotidien qui récupère ce code, lance fetch_decks.py, infer_cards.py puis build_meta.py, et commit decks + meta.json + cards_extra.json + topdeck_cards.json en privé
 ```
 
-Flux : API Riftcodex → `fetch_cards.py` → `data/cards.json` ; API TopDeck.gg → `fetch_decks.py` (+ saisie manuelle `add_deck.py`) → `data/decks/` → `build_meta.py` → `data/meta.json` ; l'appli lit les deux. Si un champ `score` existe pour une carte dans `meta.json`, l'appli l'utilise à la place du taux d'inclusion.
+Flux : API Riftcodex → `fetch_cards.py` → `data/cards.json` ; API TopDeck.gg → `fetch_decks.py` (+ saisie manuelle `add_deck.py`) → `data/decks/` → `build_meta.py` → `data/meta.json` ; l'appli lit les deux. Si un champ `score` existe pour une carte dans `meta.json`, l'appli l'utilise à la place du taux d'inclusion. Les synergies sont **par Légende** (choix de Flo) : `"synergies": {"Légende": {"Carte A": [["Carte B", lift], ...]}}`, listes triées par lift décroissant ; l'appli les lit avec `synergiesOf()`.
 
 ## Points d'attention
 

@@ -607,8 +607,8 @@ const Cerveau = {
     // Rôle
     out.role=rolesOf(c);
     // Synergies
-    const syn=[]; const ms=S.meta&&S.meta.synergies&&S.meta.synergies[name];
-    if(ms) ms.filter(([o])=>deck.main.some(m=>m.name===o)).slice(0,3).forEach(([o,l])=>syn.push(`Souvent jouée avec « ${esc(o)} » (×${(+l).toFixed(1)} plus souvent que par hasard).`));
+    const syn=[]; const ms=synergiesOf(name, ctx.legend);
+    if(ms) ms.filter(([o])=>deck.main.some(m=>norm(m.name)===norm(o))).slice(0,3).forEach(([o,l])=>syn.push(`Souvent jouée avec « ${esc(o)} » (×${(+l).toFixed(1)} plus souvent que par hasard).`));
     if(matchesLegend(c,ctx.legend)) syn.push(`Liée à ton champion (même tag que la Légende${isSignature(c)?", carte Signature":""}).`);
     const kws=kwOf(c);
     for(const k of kws){ const others=deck.main.filter(m=>m.name!==name && kwOf(S.byName.get(m.name)).includes(k)); if(others.length>=2) syn.push(`Partage le mot-clé « ${k} » avec ${others.length} autres cartes du deck.`); }
@@ -622,6 +622,18 @@ const Cerveau = {
     return out;
   }
 };
+
+/* Synergies de meta.json. Format par Légende (choix de Flo) :
+     {"Légende": {"Carte A": [["Carte B", lift], ...]}}  — liste triée du lift le plus fort au plus faible.
+   L'ancien format global {"Carte A": [[...]]} est encore accepté. */
+function synergiesOf(name, legend){
+  const sy=S.meta&&S.meta.synergies; if(!sy) return null;
+  const find=(obj,n)=>{ if(!obj||typeof obj!=="object") return null; if(n in obj) return obj[n];
+    const k=Object.keys(obj).find(x=>norm(x)===norm(n)); return k?obj[k]:null; };
+  const perLegend=legend&&find(sy,legend.name);
+  if(perLegend&&!Array.isArray(perLegend)){ const l=find(perLegend,name); return Array.isArray(l)?l:null; }
+  const g=find(sy,name); return Array.isArray(g)?g:null;
+}
 
 /* ---------- 5. Interface ---------- */
 /* Crédit obligatoire (Developer Terms de TopDeck.gg §6.1) partout où les données de tournoi apparaissent. */
