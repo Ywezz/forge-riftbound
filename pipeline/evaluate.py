@@ -121,6 +121,56 @@ def evaluer_reference(decks, debut, coupure, min_train=20):
     print(f"référence (cartes les plus jouées, toutes Légendes) : recouvrement moyen {sum(r)/len(r):.3f} sur {len(r)} decks de test")
 
 
+def part_variantes(stats, bas=0.3, haut=0.7):
+    """Mesure « cette Légende a-t-elle des variantes ? », calculée sur l'ENTRAÎNEMENT.
+    Parmi les cartes jouées dans au moins `bas` des decks, part de celles jouées dans moins de `haut`.
+    Une liste unique a ses cartes à ~0 % ou ~100 % (part proche de 0) ; des variantes donnent
+    beaucoup de cartes entre les deux (part élevée)."""
+    jouees = [c for c in stats if c["inclusion"] >= bas]          # on ignore les cartes marginales
+    if not jouees:
+        return 0.0
+    return sum(1 for c in jouees if c["inclusion"] < haut) / len(jouees)
+
+
+def evaluer_par_legende(decks, debut, coupure, lam=0.1, min_train=20,
+                        min_support=0.2, min_count=5):
+    """Pour chaque deck de test : recouvrement(lam) − recouvrement(0), regroupé par Légende."""
+    train, test = separer_par_date(decks, debut, coupure)
+    syn = synergies(train, min_support=min_support, min_count=min_count)
+    par_legende = defaultdict(list)
+    for d in train:
+        par_legende[d["legend"]].append(d)
+
+    ecarts = defaultdict(list)        # Légende → liste de (recouvrement(lam) − recouvrement(0))
+    variantes = {}                    # Légende → part_variantes
+    stats_cache = {}                  # Légende → card_stats (calculé une fois par Légende)
+    for d in test:
+        lg = d["legend"]
+        ds = par_legende.get(lg, [])
+        if len(ds) < min_train:
+            continue
+        if lg not in stats_cache:
+            stats_cache[lg] = card_stats(ds)
+            variantes[lg] = part_variantes(stats_cache[lg])
+        stats = stats_cache[lg]
+        syn_lg = syn.get(lg, {})
+        sans = construire_deck(stats, syn_lg, 0, champion=d.get("champion"))
+        avec = construire_deck(stats, syn_lg, lam, champion=d.get("champion"))
+        ecarts[lg].append(recouvrement(avec, d["main"]) - recouvrement(sans, d["main"]))
+
+    print(f"\nλ={lam} contre λ=0, par Légende (écart en cartes sur 40)")
+    print(f"{'Légende':34} {'n':>3} {'train':>5} {'écart moy':>9} {'+/-/=':>8} {'variantes':>9}")
+    for lg in sorted(ecarts, key=lambda l: -variantes[l]):
+        e = ecarts[lg]
+        plus = sum(1 for x in e if x > 1e-9)
+        moins = sum(1 for x in e if x < -1e-9)
+        egal = len(e) - plus - moins
+        print(f"{lg[:34]:34} {len(e):>3} {len(par_legende[lg]):>5} {40 * sum(e) / len(e):>+9.2f} "
+              f"{f'{plus}/{moins}/{egal}':>8} {variantes[lg]:>9.2f}")
+
+
 if __name__ == "__main__":
     evaluer_reference(load_decks(), debut="2026-11-23", coupure="2026-12-01")
     evaluer(load_decks(), debut="2026-11-23", coupure="2026-12-01")
+    evaluer_par_legende(load_decks(), debut="2026-11-23", coupure="2026-12-01", lam=0.1)
+    evaluer_par_legende(load_decks(), debut="2026-11-23", coupure="2026-12-01", lam=1.0)
