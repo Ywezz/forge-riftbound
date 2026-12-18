@@ -11,6 +11,7 @@ Usage :  python pipeline/evaluate.py
 """
 from collections import defaultdict
 from build_meta import load_decks, card_stats, synergies
+from add_deck import load_book, in_domains, legend_tags, norm
 
 
 def separer_par_date(decks, debut, coupure):
@@ -82,5 +83,44 @@ def evaluer(decks, debut, coupure, lams=(0, 0.1, 0.3, 1.0), min_train=20,
         print(f"lambda={lam}: recouvrement moyen {sum(r)/len(r):.3f} sur {len(r)} decks de test")
 
 
+def est_legale(nom, legende, book):
+    """Vrai si la carte peut aller dans le deck principal de cette Légende (règle 103)."""
+    c = book.get(nom)
+    L = book.get(legende)
+    if c is None or L is None:
+        return True          # carte inconnue de la base : on la laisse (elle a été jouée en tournoi)
+    if c["type"].lower() in ("legend", "rune", "battlefield") or c["supertype"].lower() == "token":
+        return False         # pas une carte du deck principal
+    if not in_domains(c, L):
+        return False         # hors des domaines de la Légende (Colorless toujours accepté)
+    if c["supertype"].lower() == "signature" and not ({norm(t) for t in c["tags"]} & legend_tags(L)):
+        return False         # carte Signature d'une autre Légende
+    return True
+
+
+def evaluer_reference(decks, debut, coupure, min_train=20):
+    """Référence : les cartes les plus jouées TOUTES Légendes confondues, restreintes aux cartes
+    légales pour la Légende, puis le même glouton sans synergie (lam=0)."""
+    train, test = separer_par_date(decks, debut, coupure)
+    book = load_book()
+    stats_globales = card_stats(train)       # toutes les Légendes mélangées
+    par_legende = defaultdict(list)
+    for d in train:
+        par_legende[d["legend"]].append(d)
+
+    legales = {}                             # Légende → stats filtrées (calculées une fois par Légende)
+    r = []
+    for d in test:
+        if len(par_legende.get(d["legend"], [])) < min_train:
+            continue        # mêmes decks de test que evaluer(), sinon la comparaison est faussée
+        lg = d["legend"]
+        if lg not in legales:
+            legales[lg] = [c for c in stats_globales if est_legale(c["name"], lg, book)]
+        deck = construire_deck(legales[lg], {}, 0, champion=d.get("champion"))
+        r.append(recouvrement(deck, d["main"]))
+    print(f"référence (cartes les plus jouées, toutes Légendes) : recouvrement moyen {sum(r)/len(r):.3f} sur {len(r)} decks de test")
+
+
 if __name__ == "__main__":
+    evaluer_reference(load_decks(), debut="2026-11-23", coupure="2026-12-01")
     evaluer(load_decks(), debut="2026-11-23", coupure="2026-12-01")
