@@ -405,8 +405,13 @@ function champTags(legend){
   return [norm(legend.name.split(/[,\-–]/)[0])];
 }
 const matchesLegend = (c,legend) => { const lt=champTags(legend); return (c.tags||[]).some(t=>lt.includes(norm(t))); };
+/* Liste des cartes bannies en tournoi (ban du 23/11/2026, liste confirmée par Flo). Comparées avec norm(). */
+const BANLIST = ["Zhonya's Hourglass","Stellacorn Herder","Rhasa the Sunderer","Riven, Broken Blade",
+  "Brynhir Thundersong","Nocturne - Horrifying","Baited Hook","Dazzling Aurora"];
+const BANNED_NORM = new Set(BANLIST.map(norm));
+const isBannedCard = c => BANNED_NORM.has(norm(typeof c==="string"?c:c.name));
 function legalForLegend(c, legend){
-  if(!isMain(c)) return false;
+  if(!isMain(c) || isBannedCard(c)) return false;
   const ld=(legend.domains||[]).map(norm);
   if(!(c.domains||[]).every(d=>ld.includes(norm(d)))) return false;
   if(isSignature(c) && !matchesLegend(c,legend)) return false;
@@ -631,8 +636,9 @@ function synergiesOf(name, legend){
   const find=(obj,n)=>{ if(!obj||typeof obj!=="object") return null; if(n in obj) return obj[n];
     const k=Object.keys(obj).find(x=>norm(x)===norm(n)); return k?obj[k]:null; };
   const perLegend=legend&&find(sy,legend.name);
-  if(perLegend&&!Array.isArray(perLegend)){ const l=find(perLegend,name); return Array.isArray(l)?l:null; }
-  const g=find(sy,name); return Array.isArray(g)?g:null;
+  const ok=l=>Array.isArray(l)?l.filter(([o])=>!isBannedCard(o)):null;  // pas de partenaire banni
+  if(perLegend&&!Array.isArray(perLegend)) return ok(find(perLegend,name));
+  return ok(find(sy,name));
 }
 
 /* ---------- 5. Interface ---------- */
@@ -666,7 +672,7 @@ $("#tabs").addEventListener("click",e=>{ const b=e.target.closest("button"); if(
 const TYPE_FR = c => (c.provisional && !c.type)?"Type inconnu":isLegend(c)?"Légende":isBattlefield(c)?"Champ de bataille":isRune(c)?"Rune":isChampionUnit(c)?"Champion":isUnit(c)?"Unité":/spell/.test(T(c))?(isSignature(c)?"Sort Signature":"Sort"):/gear/.test(T(c))?"Équipement":c.type;
 function cardRow(c, extra=""){
   return `<div class="cost">${c.energy??"–"}</div>
-    <div class="grow"><div class="nm">${esc(c.name)} ${c.provisional?'<span class="tag new" title="Carte déduite des decklists : coût, texte et image inconnus en attendant la base Riftcodex">provisoire</span>':c.isNew?'<span class="tag new">nouvelle</span>':""}</div>
+    <div class="grow"><div class="nm">${esc(c.name)} ${isBannedCard(c)?'<span class="tag" style="color:var(--bad)" title="Bannie en tournoi depuis le 23/11/2026">bannie en tournoi</span> ':""}${c.provisional?'<span class="tag new" title="Carte déduite des decklists : coût, texte et image inconnus en attendant la base Riftcodex">provisoire</span>':c.isNew?'<span class="tag new">nouvelle</span>':""}</div>
     <div class="small mut">${dotsHtml(c.domains)} ${esc(TYPE_FR(c))}${c.might!=null?" · puissance "+c.might:""}${extra}</div></div>`;
 }
 function renderCollection(){
