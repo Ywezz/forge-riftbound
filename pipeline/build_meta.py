@@ -108,14 +108,17 @@ def card_stats(decks: list[dict]) -> list[dict]:
     return sorted(out, key=lambda c: -c["inclusion"])
 
 
-def synergies(decks: list[dict], min_support: int = 20) -> dict[str, dict[str, list[list]]]:
-    """Lift calculé par Légende, présence, seuil de 20 decks, lift minimum 1.2, 10 partenaires maximum."""
+def synergies(decks: list[dict], min_support: float = 0.2, min_count: int = 5) -> dict[str, dict[str, list[list]]]:
+    """Lift calculé par Légende, présence, lift minimum 1.2, 10 partenaires maximum.
+    Seuil relatif : une paire doit apparaître dans au moins max(min_count, min_support × N) decks,
+    N = nombre de decks de la Légende (ex. 0.2 × 50 = 10 decks ; plancher de 5 pour les petites Légendes)."""
     out = {}
     groups: dict[str, list[dict]] = defaultdict(list)
     for d in decks:
         groups[d["legend"]].append(d)
     for legend, ds in groups.items():
         N = len(ds)                     # nombre de decks de cette Légende
+        seuil = max(min_count, math.ceil(min_support * N))
         n_card = Counter()              # carte → nb de decks qui la jouent
         n_pair = Counter()              # (A, B) → nb de decks qui jouent A et B
 
@@ -128,7 +131,7 @@ def synergies(decks: list[dict], min_support: int = 20) -> dict[str, dict[str, l
 
         res = defaultdict(list)
         for (a, b), nab in n_pair.items():
-            if nab < min_support:
+            if nab < seuil:
                 continue
             p_ab = nab / N
             p_a = n_card[a] / N
