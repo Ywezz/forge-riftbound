@@ -22,11 +22,15 @@ def separer_par_date(decks, debut, coupure):
     return train, test
 
 
-def construire_deck(stats, syn, lam, champion=None, taille=40):
+def construire_deck(stats, syn, lam, champion=None, taille=40, normaliser=True):
     """Construit un deck glouton : à chaque étape, la carte qui maximise
     score + lam * bonus de synergie avec les cartes déjà choisies.
     stats : card_stats() des decks d'une Légende ; syn : synergies(...)[Légende] ;
-    champion : nom du Champion (texte)."""
+    champion : nom du Champion (texte).
+    normaliser=True (option B) : bonus = part du « poids de synergie » de la carte déjà présente dans le deck,
+      Σ(lift − 1) des partenaires présents / Σ(lift − 1) de tous ses partenaires → entre 0 et 1,
+      à la même échelle que l'inclusion. λ=1 : autant de poids aux synergies qu'à la fréquence de jeu.
+    normaliser=False : ancien bonus brut Σ(lift − 1) × exemplaires du partenaire (non borné)."""
     score = {c["name"]: c["inclusion"] for c in stats}
     copies = {c["name"]: min(3, max(1, round(c["avg_copies"]))) for c in stats}
     deck = {}                                   # carte → nombre d'exemplaires
@@ -40,10 +44,16 @@ def construire_deck(stats, syn, lam, champion=None, taille=40):
         for c in score:
             if c in deck:
                 continue
-            bonus = 0
-            for partenaire, lift in syn.get(c, []):
-                if partenaire in deck:
-                    bonus += (lift - 1) * deck[partenaire]  # lift - 1 fois le nombre d'exemplaires du partenaire
+            partenaires = syn.get(c, [])
+            if normaliser:
+                present = sum(lift - 1 for partenaire, lift in partenaires if partenaire in deck)
+                possible = sum(lift - 1 for partenaire, lift in partenaires)
+                bonus = present / possible if possible > 0 else 0
+            else:
+                bonus = 0
+                for partenaire, lift in partenaires:
+                    if partenaire in deck:
+                        bonus += (lift - 1) * deck[partenaire]  # lift - 1 fois le nombre d'exemplaires du partenaire
             total = score[c] + lam * bonus
             if total > meilleur_total:
                 meilleure = c
@@ -60,7 +70,7 @@ def recouvrement(construit, vrai):
 
 
 def evaluer(decks, debut, coupure, lams=(0, 0.1, 0.3, 1.0), min_train=20,
-            min_support=0.2, min_count=5):
+            min_support=0.2, min_count=5, normaliser=True):
     train, test = separer_par_date(decks, debut, coupure)
     syn = synergies(train, min_support=min_support, min_count=min_count)   # ⚠️ train SEULEMENT
     par_legende = defaultdict(list)
@@ -68,7 +78,7 @@ def evaluer(decks, debut, coupure, lams=(0, 0.1, 0.3, 1.0), min_train=20,
         par_legende[d["legend"]].append(d)
 
     print(f"Entraînement {debut} → {coupure} : {len(train)} decks ; test : {len(test)} decks")
-    print(f"Seuil des synergies : max({min_count}, {min_support} × N)")
+    print(f"Seuil des synergies : max({min_count}, {min_support} × N) ; bonus {'normalisé' if normaliser else 'brut'}")
     resultats = defaultdict(list)               # lam → liste des recouvrements
     for d in test:
         ds = par_legende.get(d["legend"], [])
@@ -76,7 +86,8 @@ def evaluer(decks, debut, coupure, lams=(0, 0.1, 0.3, 1.0), min_train=20,
             continue
         stats = card_stats(ds)
         for lam in lams:
-            deck = construire_deck(stats, syn.get(d["legend"], {}), lam, champion=d.get("champion"))
+            deck = construire_deck(stats, syn.get(d["legend"], {}), lam, champion=d.get("champion"),
+                                   normaliser=normaliser)
             resultats[lam].append(recouvrement(deck, d["main"]))
 
     for lam, r in resultats.items():
@@ -133,7 +144,7 @@ def part_variantes(stats, bas=0.3, haut=0.7):
 
 
 def evaluer_par_legende(decks, debut, coupure, lam=0.1, min_train=20,
-                        min_support=0.2, min_count=5):
+                        min_support=0.2, min_count=5, normaliser=True):
     """Pour chaque deck de test : recouvrement(lam) − recouvrement(0), regroupé par Légende."""
     train, test = separer_par_date(decks, debut, coupure)
     syn = synergies(train, min_support=min_support, min_count=min_count)
@@ -155,10 +166,10 @@ def evaluer_par_legende(decks, debut, coupure, lam=0.1, min_train=20,
         stats = stats_cache[lg]
         syn_lg = syn.get(lg, {})
         sans = construire_deck(stats, syn_lg, 0, champion=d.get("champion"))
-        avec = construire_deck(stats, syn_lg, lam, champion=d.get("champion"))
+        avec = construire_deck(stats, syn_lg, lam, champion=d.get("champion"), normaliser=normaliser)
         ecarts[lg].append(recouvrement(avec, d["main"]) - recouvrement(sans, d["main"]))
 
-    print(f"\nλ={lam} contre λ=0, par Légende (écart en cartes sur 40)")
+    print(f"\nλ={lam} contre λ=0, par Légende (écart en cartes sur 40, bonus {'normalisé' if normaliser else 'brut'})")
     print(f"{'Légende':34} {'n':>3} {'train':>5} {'écart moy':>9} {'+/-/=':>8} {'variantes':>9}")
     for lg in sorted(ecarts, key=lambda l: -variantes[l]):
         e = ecarts[lg]
@@ -170,7 +181,10 @@ def evaluer_par_legende(decks, debut, coupure, lam=0.1, min_train=20,
 
 
 if __name__ == "__main__":
-    evaluer_reference(load_decks(), debut="2026-11-23", coupure="2026-12-01")
-    evaluer(load_decks(), debut="2026-11-23", coupure="2026-12-01")
-    evaluer_par_legende(load_decks(), debut="2026-11-23", coupure="2026-12-01", lam=0.1)
-    evaluer_par_legende(load_decks(), debut="2026-11-23", coupure="2026-12-01", lam=1.0)
+    D = load_decks()
+    A = dict(debut="2026-11-23", coupure="2026-12-01")
+    evaluer_reference(D, **A)
+    evaluer(D, **A, normaliser=False)                   # ancien bonus brut, pour comparer
+    evaluer(D, **A, lams=(0, 0.1, 0.3, 0.5, 1.0, 2.0))  # bonus normalisé
+    evaluer_par_legende(D, **A, lam=0.5)
+    evaluer_par_legende(D, **A, lam=1.0)
