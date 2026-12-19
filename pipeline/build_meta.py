@@ -62,6 +62,12 @@ def load_decks() -> list[dict]:
 # À changer au prochain ban ou à la prochaine extension.
 DEBUT_META = "2026-11-23"
 
+# Petites Légendes (moins de MIN_RECENTS decks depuis DEBUT_META) : complétées par les decks plus anciens,
+# comptés POIDS_ANCIEN chacun. Mesuré dans evaluate.py (evaluer_complement) : 30,4 cartes justes sur 40 avec 0,1,
+# contre 28,6 avec les récents seuls et 18,1 pour la référence globale (101 decks de test).
+MIN_RECENTS = 20
+POIDS_ANCIEN = 0.1
+
 # Cartes bannies le 23/11/2026 (liste confirmée par Flo).
 BANNIS = {"Zhonya's Hourglass", "Stellacorn Herder", "Rhasa the Sunderer", "Riven, Broken Blade",
           "Brynhir Thundersong", "Nocturne - Horrifying", "Baited Hook", "Dazzling Aurora"}
@@ -175,18 +181,27 @@ def stats_legende(decks_legende, debut=DEBUT_META, min_recents=20, poids_ancien=
     return [c for c in stats if c["name"] not in BANNIS]
 
 
-def build(debut: str = DEBUT_META) -> dict:
-    decks = [d for d in load_decks() if d.get("date", "") >= debut]
+def build(debut: str = DEBUT_META, min_recents: int = MIN_RECENTS, poids_ancien: float = POIDS_ANCIEN) -> dict:
+    tous = load_decks()
+    decks = [d for d in tous if d.get("date", "") >= debut]          # decks récents (depuis le ban)
     archetypes = []
-    for legend, ds in group_archetypes(decks).items():
-        archetypes.append({
+    for legend, ds in group_archetypes(tous).items():
+        recents = [d for d in ds if d["date"] >= debut]
+        complement = len(recents) < min_recents
+        arch = {
             "legend": legend,
             "label": legend,
-            "n_decks": len(ds),
-            "cards": card_stats(ds),
-            "battlefields": battlefield_stats(ds),
-        })
-    archetypes.sort(key=lambda a: -a["n_decks"])
+            "n_decks": len(recents),                                  # decks récents
+            "cards": stats_legende(ds, debut, min_recents, poids_ancien),
+            # champs de bataille : decks récents s'il y en a assez, sinon tous (sans pondération)
+            "battlefields": battlefield_stats(ds if complement else recents),
+        }
+        if complement:
+            arch["n_anciens"] = len(ds) - len(recents)                # decks d'avant `debut`
+            arch["poids_ancien"] = poids_ancien
+        if arch["cards"]:
+            archetypes.append(arch)
+    archetypes.sort(key=lambda a: (-a["n_decks"], -a.get("n_anciens", 0)))
     return {
         "generated": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "n_decks": len(decks),

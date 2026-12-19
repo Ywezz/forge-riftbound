@@ -572,7 +572,7 @@ const Cerveau = {
     const buyList=main.filter(m=>m.buy>0).map(m=>{const p=priceOf(S.byName.get(m.name)); return {name:m.name,k:m.buy,unit:p.v,est:p.est};});
     return { legend:ctx.legend.name, champion:ctx.champion&&ctx.champion.name, mode:ctx.mode, budget:ctx.budget,
       main, total:n, runes, battlefields, buyList, spent:buyList.reduce((a,b)=>a+b.k*b.unit,0),
-      proximity: gotW/idealW, ideal:ideal.cards, arch: ideal.arch ? {label:ideal.arch.label||ideal.arch.legend, n:ideal.arch.n_decks} : null,
+      proximity: gotW/idealW, ideal:ideal.cards, arch: ideal.arch ? {label:ideal.arch.label||ideal.arch.legend, n:ideal.arch.n_decks, desc:archDecks(ideal.arch)} : null,
       missingAfter: missing.filter(m=>m.k>0).map(m=>({name:m.d.name,k:m.k,unit:m.price.v,est:m.price.est})) };
   },
 
@@ -602,7 +602,7 @@ const Cerveau = {
     const entry=deck.main.find(m=>m.name===name);
     const out={};
     // Chiffres
-    if(e) out.chiffres=`Présente dans ${pct(e.inclusion)} des ${arch.n_decks} decks de tournoi « ${esc(arch.label||arch.legend)} », en moyenne ${(e.avg_copies||1).toLocaleString("fr-FR",{maximumFractionDigits:1})} exemplaire(s).`+(hasRealMeta()?` <span class="small mut">(${TOPDECK_CREDIT})</span>`:"");
+    if(e) out.chiffres=`Présente dans ${pct(e.inclusion)} des decks de tournoi « ${esc(arch.label||arch.legend)} » (${esc(archDecks(arch))}), en moyenne ${(e.avg_copies||1).toLocaleString("fr-FR",{maximumFractionDigits:1})} exemplaire(s).`+(hasRealMeta()?` <span class="small mut">(${TOPDECK_CREDIT})</span>`:"");
     else if(c.provisional) out.chiffres="Carte de la dernière extension, pas encore dans la base de cartes : son type et ses domaines sont déduits des decks de tournoi, son coût et son texte sont inconnus.";
     else if(c.isNew) out.chiffres="Carte récente : pas encore de données de tournoi. Elle est choisie par ressemblance avec des cartes déjà jouées.";
     else if(arch) out.chiffres="Cette carte n'apparaît pas dans les decks de tournoi de cet archétype. Elle est là parce qu'elle est dans ta collection ou par heuristique.";
@@ -644,6 +644,13 @@ function synergiesOf(name, legend){
 /* ---------- 5. Interface ---------- */
 /* Crédit obligatoire (Developer Terms de TopDeck.gg §6.1) partout où les données de tournoi apparaissent. */
 const TOPDECK_CREDIT = `Data provided by <a href="https://topdeck.gg" target="_blank" rel="noopener">TopDeck.gg</a>`;
+/* Description des decks d'un archétype : les petites Légendes sont complétées par des decks d'avant le ban (build_meta.py). */
+function archDecks(arch){
+  const since=S.meta&&S.meta.since?new Date(S.meta.since).toLocaleDateString("fr-FR"):null;
+  let t=`${arch.n_decks} deck${arch.n_decks>1?"s":""}${since?" depuis le "+since:""}`;
+  if(arch.n_anciens) t+=` + ${arch.n_anciens} plus ancien${arch.n_anciens>1?"s":""}, compté${arch.n_anciens>1?"s":""} à ${Math.round((arch.poids_ancien||0)*100)} % faute de decks récents`;
+  return t;
+}
 const hasRealMeta = () => !!(S.meta && !S.demo && S.meta.n_decks);
 function setStatus(){
   const m = S.meta ? ` · méta : ${S.metaSource}` : " · pas de données de tournoi";
@@ -765,7 +772,7 @@ function renderBuild(){
     [...S.banned].map(n=>`<div class="row" style="margin:3px 0"><span class="tag" style="color:var(--bad)">bannie</span><span class="grow">${esc(n)}</span><button class="btn sm" data-unpin="${esc(n)}">×</button></div>`).join("")
     : '<span class="mut">Aucune.</span>';
   const arch=Cerveau.archetypeFor(lg);
-  $("#brainInfo").innerHTML = arch ? `Cerveau : statistiques de tournoi « ${esc(arch.label||arch.legend)} » (${arch.n_decks} decks).`
+  $("#brainInfo").innerHTML = arch ? `Cerveau : statistiques de tournoi « ${esc(arch.label||arch.legend)} » (${esc(archDecks(arch))}).`
      : "Cerveau : pas de données de tournoi pour cette Légende, construction par heuristique (synergies et rôles). Les choix seront moins fiables.";
 }
 function updBudget(){ const v=+$("#budget").value; $("#budgetVal").textContent=v+" €";
@@ -804,7 +811,7 @@ function renderDeck(){
       <div class="kpi"><b>${pct(d.proximity)}</b><span>proche de ${d.arch?"la version tournoi":"la version idéale"}</span></div>
       <div class="kpi"><b>${eur(d.spent)}</b><span>${d.buyList.length} carte(s) à acheter</span></div>
     </div>
-    ${d.arch?`<p class="small mut" style="margin:8px 0 0">Référence : ${esc(d.arch.label)} (${d.arch.n} decks de tournoi).</p>`:`<p class="small mut" style="margin:8px 0 0">Pas de données de tournoi : la version « idéale » est celle de l'heuristique.</p>`}
+    ${d.arch?`<p class="small mut" style="margin:8px 0 0">Référence : ${esc(d.arch.label)} (${esc(d.arch.desc)}).</p>`:`<p class="small mut" style="margin:8px 0 0">Pas de données de tournoi : la version « idéale » est celle de l'heuristique.</p>`}
     ${!legal?`<p class="small" style="color:var(--bad);margin:6px 0 0">Il manque ${MAIN_SIZE-d.total} carte(s) jouable(s) dans ta collection pour cette Légende. Augmente le budget ou ajoute des cartes.</p>`:""}
     <div class="row" style="margin-top:10px"><button class="btn sm" id="copyDeck">Copier la decklist</button>${navigator.share?'<button class="btn sm" id="shareDeck">Partager</button>':""}<button class="btn sm" id="rebuild">Reconstruire</button></div></div>`;
   h+=`<div class="card"><h2>Deck principal</h2>`;
