@@ -418,6 +418,9 @@ function legalForLegend(c, legend){
   return true;
 }
 
+/* Arrondi « au pair » comme round() en Python (2,5 → 2 ; 1,5 → 2) : même nombre d'exemplaires que evaluate.py. */
+const roundPair = x => { const f=Math.floor(x), d=x-f; return d>0.5||(d===0.5&&f%2===1) ? f+1 : f; };
+
 /* ---------- Rôles d'une carte (lus dans son texte) ----------
    Version simple par mots-clés. Le pipeline peut fournir de meilleurs rôles dans meta.roles (ex. via un LLM). */
 const ROLE_RULES = [
@@ -478,7 +481,7 @@ const Cerveau = {
     const e = arch && arch.cards.find(x=>norm(x.name)===norm(c.name));
     if(e){
       const s = typeof e.score==="number" ? e.score : 100*e.inclusion;
-      return {s, copies: Math.min(MAX_COPIES, Math.max(1, Math.round(e.avg_copies||2))), src:"meta", e};
+      return {s, copies: Math.min(MAX_COPIES, Math.max(1, roundPair(e.avg_copies||2))), src:"meta", e};
     }
     // Heuristique sans données
     let s = 20;
@@ -501,17 +504,25 @@ const Cerveau = {
     const arch = this.archetypeFor(ctx.legend);
     const pool = S.cards.filter(c=>legalForLegend(c,ctx.legend) && !ctx.banned.has(c.name));
     const scored = pool.map(c=>({c, ...this.scoreCard(c,ctx,arch)}));
-    // Bonus de forme : on évite d'empiler trop de cartes au même coût (heuristique seulement).
-    scored.sort((a,b)=>b.s-a.s);
+    /* Règle évaluée par Flo (evaluate.py, λ=0) : quand la Légende a des stats de tournoi, on prend d'abord
+       les cartes vues en tournoi, de la plus jouée à la moins jouée ; l'heuristique ne sert qu'à compléter
+       s'il manque des cartes pour arriver à 40. Sans stats : heuristique seule (avec un frein sur la courbe). */
+    // À égalité, l'ordre de meta.json (celui de card_stats en Python), pour retrouver exactement le deck évalué.
+    const rang=new Map((arch?arch.cards:[]).map((e,i)=>[norm(e.name),i]));
+    const r=x=>rang.has(norm(x.c.name))?rang.get(norm(x.c.name)):1e9;
+    scored.sort((a,b)=>(a.src==="meta"?0:1)-(b.src==="meta"?0:1) || b.s-a.s || r(a)-r(b));
     const deck=[]; let n=0; const curve={};
     const push=(x,k)=>{ const take=Math.min(k, MAX_COPIES, MAIN_SIZE-n); if(take<=0) return;
       const cur=deck.find(d=>d.name===x.c.name);
       if(cur){ const add=Math.min(take, MAX_COPIES-cur.count); cur.count+=add; n+=add; }
       else { deck.push({name:x.c.name, count:take, score:x.s, src:x.src}); n+=take; }
       const b=Math.min(6,x.c.energy??3); curve[b]=(curve[b]||0)+take; };
-    // 1. Champion choisi (3 exemplaires par défaut)
-    if(ctx.champion){ const x=scored.find(y=>y.c.name===ctx.champion.name) || {c:ctx.champion,s:100,copies:3,src:"règle"}; push(x, Math.max(2,x.copies||3)); }
-    // 2. Cartes verrouillées
+    // 1. Champion choisi : son nombre moyen d'exemplaires en tournoi (certains decks n'en jouent qu'un) ;
+    //    sans stats de tournoi pour lui : 1 si la Légende a des stats, sinon l'heuristique.
+    if(ctx.champion){ const x=scored.find(y=>y.c.name===ctx.champion.name) || {c:ctx.champion,s:100,copies:1,src:"règle"};
+      push(x, x.src==="meta" ? x.copies : (arch ? 1 : (x.copies||1))); }
+    // 2. Carte pivot et cartes verrouillées (choix de l'utilisateur, toujours incluses)
+    if(ctx.pivot){ const x=scored.find(y=>y.c.name===ctx.pivot); if(x) push(x, Math.max(1,x.copies)); }
     for(const nm of ctx.locked){ const x=scored.find(y=>y.c.name===nm); if(x) push(x, Math.max(1,x.copies)); }
     // 3. Le reste par score, avec un frein léger sur la courbe en mode heuristique
     for(const x of scored){
