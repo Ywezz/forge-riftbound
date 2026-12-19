@@ -57,18 +57,23 @@ def load_decks() -> list[dict]:
     return [d for d in decks if d.get("legend") and d.get("main")]
 
 
-# ---------------------------------------------------------------- à améliorer
-def deck_weight(deck: dict, today: date | None = None) -> float:
-    """Poids d'un deck dans les statistiques.
+# Méta calculé sur les decks joués depuis le dernier ban (choix de Flo) :
+# c'est la fenêtre évaluée dans evaluate.py (recouvrement 0,767 contre 0,533 pour la référence).
+# À changer au prochain ban ou à la prochaine extension.
+DEBUT_META = "2026-11-23"
 
-    VERSION 0 : tous les decks comptent pareil.
-    TODO (Flo) :
-      - pondération temporelle (demi-vie de quelques semaines) pour suivre
-        l'évolution du méta pendant une extension ;
-      - ignorer les decks d'avant la dernière extension / ban list ;
-      - éventuellement pondérer par le classement (top 8 > top 64).
-    """
-    return 1.0
+# Cartes bannies le 23/11/2026 (liste confirmée par Flo).
+BANNIS = {"Zhonya's Hourglass", "Stellacorn Herder", "Rhasa the Sunderer", "Riven, Broken Blade",
+          "Brynhir Thundersong", "Nocturne - Horrifying", "Baited Hook", "Dazzling Aurora"}
+
+
+# ---------------------------------------------------------------- à améliorer
+def deck_weight(deck, debut=DEBUT_META, poids_ancien=1.0):
+    """Poids d'un deck : 1 s'il est joué à partir de `debut`, sinon poids_ancien.
+    Avec les valeurs par défaut (poids_ancien=1), tous les decks comptent pareil."""
+    if deck["date"] >= debut:
+        return 1.0
+    return poids_ancien
 
 
 def group_archetypes(decks: list[dict]) -> dict[str, list[dict]]:
@@ -85,13 +90,15 @@ def group_archetypes(decks: list[dict]) -> dict[str, list[dict]]:
     return groups
 
 
-def card_stats(decks: list[dict]) -> list[dict]:
-    """Taux d'inclusion pondéré et nombre moyen d'exemplaires par carte."""
-    w_total = sum(deck_weight(d) for d in decks) or 1.0
+def card_stats(decks: list[dict], debut: str = DEBUT_META, poids_ancien: float = 1.0) -> list[dict]:
+    """Taux d'inclusion pondéré et nombre moyen d'exemplaires par carte.
+    Poids de chaque deck : deck_weight(d, debut, poids_ancien). Les decks de poids 0 sont ignorés."""
+    decks = [d for d in decks if deck_weight(d, debut, poids_ancien) > 0]
+    w_total = sum(deck_weight(d, debut, poids_ancien) for d in decks) or 1.0
     incl: Counter = Counter()
     copies: dict[str, list[tuple[float, int]]] = defaultdict(list)
     for d in decks:
-        w = deck_weight(d)
+        w = deck_weight(d, debut, poids_ancien)
         for name, k in d["main"].items():
             incl[name] += w
             copies[name].append((w, int(k)))
@@ -157,10 +164,15 @@ def battlefield_stats(decks: list[dict]) -> list[dict]:
 
 
 # ---------------------------------------------------------------- assemblage
-# Méta calculé seulement sur les decks joués depuis le dernier ban (choix de Flo) :
-# c'est la fenêtre évaluée dans evaluate.py (recouvrement 0,767 contre 0,533 pour la référence).
-# À changer au prochain ban ou à la prochaine extension.
-DEBUT_META = "2026-11-23"
+def stats_legende(decks_legende, debut=DEBUT_META, min_recents=20, poids_ancien=0.3):
+    """Stats d'UNE Légende : decks récents seuls s'il y en a assez, sinon complétés par les anciens
+    (poids poids_ancien). Les cartes bannies sont retirées dans tous les cas."""
+    recents = [d for d in decks_legende if d["date"] >= debut]
+    if len(recents) >= min_recents:
+        stats = card_stats(recents, debut)
+    else:
+        stats = card_stats(decks_legende, debut=debut, poids_ancien=poids_ancien)
+    return [c for c in stats if c["name"] not in BANNIS]
 
 
 def build(debut: str = DEBUT_META) -> dict:

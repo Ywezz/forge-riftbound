@@ -10,7 +10,7 @@ Méthode (choix de Flo) — option A, méta propre après le ban du 23/11/2026 :
 Usage :  python pipeline/evaluate.py
 """
 from collections import defaultdict
-from build_meta import load_decks, card_stats, synergies
+from build_meta import load_decks, card_stats, synergies, stats_legende, BANNIS
 from add_deck import load_book, in_domains, legend_tags, norm
 
 
@@ -180,6 +180,52 @@ def evaluer_par_legende(decks, debut, coupure, lam=0.1, min_train=20,
               f"{f'{plus}/{moins}/{egal}':>8} {variantes[lg]:>9.2f}")
 
 
+def evaluer_complement(decks, debut, coupure, poids=(0, 0.1, 0.3, 1.0), min_recents=20):
+    """Decks de test des petites Légendes (< min_recents decks récents d'entraînement) :
+    récents seuls (poids 0) ou complétés par les decks d'avant `debut` (poids p), contre la référence globale.
+    Toutes les méthodes sont mesurées sur LES MÊMES decks de test."""
+    tous_train = [d for d in decks if d["date"] < coupure]          # anciens + récents
+    test = [d for d in decks if d["date"] >= coupure]
+    par_legende = defaultdict(list)                                 # Légende → decks d'entraînement (anciens + récents)
+    for d in tous_train:
+        par_legende[d["legend"]].append(d)
+    n_recents = {lg: sum(1 for d in ds if d["date"] >= debut) for lg, ds in par_legende.items()}
+
+    # TODO 5 : petites Légendes seulement
+    test = [d for d in test if n_recents.get(d["legend"], 0) < min_recents]
+
+    # TODO 7 : référence globale = cartes les plus jouées toutes Légendes sur la fenêtre récente,
+    # légales pour la Légende, sans cartes bannies (comme evaluer_reference)
+    book = load_book()
+    globales = [c for c in card_stats([d for d in tous_train if d["date"] >= debut]) if c["name"] not in BANNIS]
+    ref_cache = {}
+    def stats_reference(lg):
+        if lg not in ref_cache:
+            ref_cache[lg] = [c for c in globales if est_legale(c["name"], lg, book)]
+        return ref_cache[lg]
+
+    resultats = defaultdict(list)                                   # méthode → recouvrements
+    replis = defaultdict(int)                                       # méthode → nb de decks sans données
+    for d in test:
+        lg, champ = d["legend"], d.get("champion")
+        resultats["référence globale"].append(
+            recouvrement(construire_deck(stats_reference(lg), {}, 0, champion=champ), d["main"]))
+        for p in poids:
+            nom = "récents seuls" if p == 0 else f"complément p={p}"
+            stats = stats_legende(par_legende.get(lg, []), debut, min_recents, p)
+            if not stats:                                           # aucun deck utilisable : repli sur la référence
+                stats = stats_reference(lg)
+                replis[nom] += 1
+            resultats[nom].append(recouvrement(construire_deck(stats, {}, 0, champion=champ), d["main"]))
+
+    print(f"\nPetites Légendes (< {min_recents} decks depuis le {debut}) : {len(test)} decks de test, "
+          f"{len(set(d['legend'] for d in test))} Légendes")
+    for nom, r in resultats.items():
+        rep = f" (dont {replis[nom]} en repli sur la référence)" if replis[nom] else ""
+        print(f"{nom:20} recouvrement moyen {sum(r)/len(r):.3f}  ({40*sum(r)/len(r):.1f} cartes / 40) "
+              f"sur {len(r)} decks{rep}")
+
+
 if __name__ == "__main__":
     D = load_decks()
     A = dict(debut="2026-11-23", coupure="2026-12-01")
@@ -188,3 +234,4 @@ if __name__ == "__main__":
     evaluer(D, **A, lams=(0, 0.1, 0.3, 0.5, 1.0, 2.0))  # bonus normalisé
     evaluer_par_legende(D, **A, lam=0.5)
     evaluer_par_legende(D, **A, lam=1.0)
+    evaluer_complement(D, **A)
