@@ -22,7 +22,7 @@ Format d'une decklist (un fichier JSON par deck, ou une liste de decks) :
 
 Format de sortie (data/meta.json) :
 {
-  "generated": "...", "n_decks": 123,
+  "generated": "...", "n_decks": 123, "since": "AAAA-MM-JJ",   # decks pris à partir de cette date (DEBUT_META)
   "archetypes": [{
       "legend": "...", "label": "...", "n_decks": 25,
       "cards": [{"name": "...", "inclusion": 0.92, "avg_copies": 2.8, "score": 87.0?}],
@@ -157,8 +157,14 @@ def battlefield_stats(decks: list[dict]) -> list[dict]:
 
 
 # ---------------------------------------------------------------- assemblage
-def build() -> dict:
-    decks = load_decks()
+# Méta calculé seulement sur les decks joués depuis le dernier ban (choix de Flo) :
+# c'est la fenêtre évaluée dans evaluate.py (recouvrement 0,767 contre 0,533 pour la référence).
+# À changer au prochain ban ou à la prochaine extension.
+DEBUT_META = "2026-11-23"
+
+
+def build(debut: str = DEBUT_META) -> dict:
+    decks = [d for d in load_decks() if d.get("date", "") >= debut]
     archetypes = []
     for legend, ds in group_archetypes(decks).items():
         archetypes.append({
@@ -172,6 +178,7 @@ def build() -> dict:
     return {
         "generated": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "n_decks": len(decks),
+        "since": debut,
         "archetypes": archetypes,
         "synergies": synergies(decks),
         "roles": {},

@@ -334,7 +334,7 @@ async function loadCards(force=false){
   ingestCards(DEMO.cards(),"démo"); S.demo=true;
 }
 async function loadMeta(){
-  try{ S.meta=await fetchJson("data/meta.json",8000); S.metaSource="data/meta.json"; return; }catch(e){}
+  try{ S.meta=await fetchJson("data/meta.json",8000); S.metaSource="data/meta.json"+(S.meta.since?", decks joués depuis le "+new Date(S.meta.since).toLocaleDateString("fr-FR"):""); return; }catch(e){}
   if(S.demo){ S.meta=DEMO.meta(); S.metaSource="démo"; }
 }
 
