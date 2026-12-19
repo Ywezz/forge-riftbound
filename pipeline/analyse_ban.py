@@ -22,8 +22,10 @@ from collections import defaultdict
 
 from build_meta import load_decks, card_stats, BANNIS, ROOT
 
-AVANT = ("2026-10-23", "2026-11-23")      # [début, fin)
-APRES = ("2026-11-23", "2026-12-01")
+from build_meta import DEBUT_EXTENSION, DEBUT_META
+
+AVANT = (DEBUT_EXTENSION, DEBUT_META)      # [début, fin) : de la sortie de Radiance au ban
+APRES = (DEBUT_META, "2026-12-01")         # du ban à la coupure de l'évaluation
 
 
 def dans(d, fenetre):
@@ -61,15 +63,18 @@ def cartes_radiance():
     return {c.get("name") for c in json.loads(f.read_text(encoding="utf-8"))}
 
 
-def analyser(decks, min_decks=15, min_part_bannie=0.2, top=5, seuil_q=0.1):
+def calculer(decks, avant=AVANT, apres=APRES, min_decks=15, min_part_bannie=0.2):
+    """Renvoie (retenues, lignes) :
+      retenues : [(Légende, n avant, n après, part des decks d'avant avec une carte bannie)]
+      lignes   : [Légende, carte, inclusion avant, inclusion après, Δ, p-valeur, q-valeur]"""
     par_legende = defaultdict(lambda: ([], []))          # Légende → (decks avant, decks après)
     for d in decks:
-        if dans(d, AVANT):
+        if dans(d, avant):
             par_legende[d["legend"]][0].append(d)
-        elif dans(d, APRES):
+        elif dans(d, apres):
             par_legende[d["legend"]][1].append(d)
 
-    lignes = []                                          # (légende, carte, avant, après, Δ, p)
+    lignes = []
     retenues = []
     for legende, (av, ap) in sorted(par_legende.items()):
         if len(av) < min_decks or len(ap) < min_decks:
@@ -85,10 +90,40 @@ def analyser(decks, min_decks=15, min_part_bannie=0.2, top=5, seuil_q=0.1):
             k1, k2 = round(a * len(av)), round(b * len(ap))
             lignes.append([legende, carte, a, b, b - a, test_deux_proportions(k1, len(av), k2, len(ap))])
 
-    q = benjamini_hochberg([l[5] for l in lignes])
+    q = benjamini_hochberg([l[5] for l in lignes]) if lignes else []
     for l, qi in zip(lignes, q):
         l.append(qi)
+    return retenues, lignes
 
+
+def remplacantes_observees(decks, avant=AVANT, apres=APRES, seuil_q=0.1, min_legendes=2,
+                           min_inclusion_bannie=0.2):
+    """Carte bannie → remplaçantes : cartes qui montent significativement (q < seuil_q) dans au moins
+    `min_legendes` Légendes qui jouaient la carte bannie (inclusion avant ≥ min_inclusion_bannie).
+    Triées par nombre de Légendes puis hausse moyenne.
+    ⚠️ En évaluation, `apres` doit s'arrêter à la coupure (sinon fuite de données)."""
+    _, lignes = calculer(decks, avant, apres)
+    par_legende = defaultdict(list)
+    for l in lignes:
+        par_legende[l[0]].append(l)
+    out = {}
+    for b in sorted(BANNIS):
+        legendes = [lg for lg, ls in par_legende.items()
+                    if any(l[1] == b and l[2] >= min_inclusion_bannie for l in ls)]
+        hausses = defaultdict(list)                      # remplaçante → hausses (une par Légende)
+        for lg in legendes:
+            for l in par_legende[lg]:
+                if l[1] not in BANNIS and l[4] > 0 and l[6] < seuil_q:
+                    hausses[l[1]].append(l[4])
+        cand = [(c, len(h), sum(h) / len(h)) for c, h in hausses.items() if len(h) >= min_legendes]
+        cand.sort(key=lambda x: (-x[1], -x[2]))
+        if cand:
+            out[b] = [c for c, _, _ in cand]
+    return out
+
+
+def analyser(decks, min_decks=15, min_part_bannie=0.2, top=5, seuil_q=0.1):
+    retenues, lignes = calculer(decks, AVANT, APRES, min_decks, min_part_bannie)
     rad = cartes_radiance()
     print(f"Avant {AVANT[0]} → {AVANT[1]} ; après {APRES[0]} → {APRES[1]}")
     print(f"{len(retenues)} Légendes touchées par le ban ; {len(lignes)} tests ; "
@@ -109,6 +144,9 @@ def analyser(decks, min_decks=15, min_part_bannie=0.2, top=5, seuil_q=0.1):
                 print(f"   {titre:7}{marque} {l[1][:34]:34} {l[2]:5.0%} → {l[3]:5.0%}  "
                       f"Δ {100 * l[4]:+5.0f} pts  p={l[5]:.3f} q={l[6]:.3f}{note}")
         print()
+    print("Remplaçantes observées (dans au moins 2 Légendes) :")
+    for b, rs in remplacantes_observees(decks).items():
+        print(f"   {b:24} → {', '.join(rs)}")
 
 
 if __name__ == "__main__":

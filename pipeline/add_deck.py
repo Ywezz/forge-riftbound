@@ -256,6 +256,21 @@ def in_domains(card: dict, legend: dict) -> bool:
     return all(norm(d) in allowed for d in card["domains"])
 
 
+def est_legale(nom, legende, book):
+    """Vrai si la carte peut aller dans le deck principal de cette Légende (règle 103)."""
+    c = book.get(nom)
+    L = book.get(legende)
+    if c is None or L is None:
+        return True          # carte inconnue de la base : on la laisse (elle a été jouée en tournoi)
+    if c["type"].lower() in ("legend", "rune", "battlefield") or c["supertype"].lower() == "token":
+        return False         # pas une carte du deck principal
+    if not in_domains(c, L):
+        return False         # hors des domaines de la Légende (Colorless toujours accepté)
+    if c["supertype"].lower() == "signature" and not ({norm(t) for t in c["tags"]} & legend_tags(L)):
+        return False         # carte Signature d'une autre Légende
+    return True
+
+
 def check_deck(deck: dict, book: CardBook) -> tuple[list[str], list[str]]:
     """Vérifie un deck déjà au format JSON. Renvoie (erreurs, avertissements)."""
     errors, warns = [], []

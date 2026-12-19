@@ -11,7 +11,8 @@ Usage :  python pipeline/evaluate.py
 """
 from collections import defaultdict
 from build_meta import load_decks, card_stats, synergies, stats_legende, BANNIS
-from add_deck import load_book, in_domains, legend_tags, norm
+from add_deck import load_book, est_legale
+from analyse_ban import remplacantes_observees
 
 
 def separer_par_date(decks, debut, coupure):
@@ -94,21 +95,6 @@ def evaluer(decks, debut, coupure, lams=(0, 0.1, 0.3, 1.0), min_train=20,
         print(f"lambda={lam}: recouvrement moyen {sum(r)/len(r):.3f} sur {len(r)} decks de test")
 
 
-def est_legale(nom, legende, book):
-    """Vrai si la carte peut aller dans le deck principal de cette Légende (règle 103)."""
-    c = book.get(nom)
-    L = book.get(legende)
-    if c is None or L is None:
-        return True          # carte inconnue de la base : on la laisse (elle a été jouée en tournoi)
-    if c["type"].lower() in ("legend", "rune", "battlefield") or c["supertype"].lower() == "token":
-        return False         # pas une carte du deck principal
-    if not in_domains(c, L):
-        return False         # hors des domaines de la Légende (Colorless toujours accepté)
-    if c["supertype"].lower() == "signature" and not ({norm(t) for t in c["tags"]} & legend_tags(L)):
-        return False         # carte Signature d'une autre Légende
-    return True
-
-
 def evaluer_reference(decks, debut, coupure, min_train=20):
     """Référence : les cartes les plus jouées TOUTES Légendes confondues, restreintes aux cartes
     légales pour la Légende, puis le même glouton sans synergie (lam=0)."""
@@ -180,7 +166,8 @@ def evaluer_par_legende(decks, debut, coupure, lam=0.1, min_train=20,
               f"{f'{plus}/{moins}/{egal}':>8} {variantes[lg]:>9.2f}")
 
 
-def evaluer_complement(decks, debut, coupure, poids=(0, 0.1, 0.3, 1.0), min_recents=20):
+def evaluer_complement(decks, debut, coupure, poids=(0, 0.1, 0.3, 1.0), min_recents=20,
+                       debut_extension="2026-10-23", p_remplacement=0.1):
     """Decks de test des petites Légendes (< min_recents decks récents d'entraînement) :
     récents seuls (poids 0) ou complétés par les decks d'avant `debut` (poids p), contre la référence globale.
     Toutes les méthodes sont mesurées sur LES MÊMES decks de test."""
@@ -204,10 +191,24 @@ def evaluer_complement(decks, debut, coupure, poids=(0, 0.1, 0.3, 1.0), min_rece
             ref_cache[lg] = [c for c in globales if est_legale(c["name"], lg, book)]
         return ref_cache[lg]
 
+    # Remplaçantes observées SANS regarder le test : la fenêtre « après » s'arrête à la coupure.
+    remplacantes = remplacantes_observees(tous_train, (debut_extension, debut), (debut, coupure))
+    nom_r = f"complément p={p_remplacement} + remplacement"
+
     resultats = defaultdict(list)                                   # méthode → recouvrements
     replis = defaultdict(int)                                       # méthode → nb de decks sans données
+    touches = []                                                    # indices des decks où le remplacement change les stats
     for d in test:
         lg, champ = d["legend"], d.get("champion")
+        legal = lambda nom, lg=lg: est_legale(nom, lg, book)
+        stats_r = stats_legende(par_legende.get(lg, []), debut, min_recents, p_remplacement, remplacantes, legal)
+        stats_0 = stats_legende(par_legende.get(lg, []), debut, min_recents, p_remplacement)
+        if stats_r != stats_0:
+            touches.append(len(resultats["référence globale"]))
+        if not stats_r:
+            stats_r = stats_reference(lg)
+            replis[nom_r] += 1
+        resultats[nom_r].append(recouvrement(construire_deck(stats_r, {}, 0, champion=champ), d["main"]))
         resultats["référence globale"].append(
             recouvrement(construire_deck(stats_reference(lg), {}, 0, champion=champ), d["main"]))
         for p in poids:
@@ -220,10 +221,17 @@ def evaluer_complement(decks, debut, coupure, poids=(0, 0.1, 0.3, 1.0), min_rece
 
     print(f"\nPetites Légendes (< {min_recents} decks depuis le {debut}) : {len(test)} decks de test, "
           f"{len(set(d['legend'] for d in test))} Légendes")
-    for nom, r in resultats.items():
+    for nom in sorted(resultats, key=lambda n: n == nom_r):          # le remplacement en dernier
+        r = resultats[nom]
         rep = f" (dont {replis[nom]} en repli sur la référence)" if replis[nom] else ""
         print(f"{nom:20} recouvrement moyen {sum(r)/len(r):.3f}  ({40*sum(r)/len(r):.1f} cartes / 40) "
               f"sur {len(r)} decks{rep}")
+    print(f"Remplaçantes (calculées avant la coupure) : { {b: rs[:3] for b, rs in remplacantes.items()} }")
+    if touches:
+        print(f"Sur les {len(touches)} decks de test où le remplacement change les stats :")
+        for nom in (f"complément p={p_remplacement}", nom_r):
+            r = [resultats[nom][i] for i in touches]
+            print(f"   {nom:34} {40*sum(r)/len(r):.1f} cartes / 40")
 
 
 if __name__ == "__main__":

@@ -61,12 +61,17 @@ def load_decks() -> list[dict]:
 # c'est la fenêtre évaluée dans evaluate.py (recouvrement 0,767 contre 0,533 pour la référence).
 # À changer au prochain ban ou à la prochaine extension.
 DEBUT_META = "2026-11-23"
+# Début de l'extension en cours (Radiance) : fenêtre « avant le ban » de analyse_ban.py.
+DEBUT_EXTENSION = "2026-10-23"
 
 # Petites Légendes (moins de MIN_RECENTS decks depuis DEBUT_META) : complétées par les decks plus anciens,
 # comptés POIDS_ANCIEN chacun. Mesuré dans evaluate.py (evaluer_complement) : 30,4 cartes justes sur 40 avec 0,1,
 # contre 28,6 avec les récents seuls et 18,1 pour la référence globale (101 decks de test).
 MIN_RECENTS = 20
 POIDS_ANCIEN = 0.1
+# Remplacer les cartes bannies des anciens decks par les remplaçantes observées (analyse_ban.py) ?
+# Mesuré : pas de gain (32,2 cartes / 40 contre 32,4 sans, sur les 33 decks de test concernés) → désactivé.
+REMPLACER_BANNIES = False
 
 # Cartes bannies le 23/11/2026 (liste confirmée par Flo).
 BANNIS = {"Zhonya's Hourglass", "Stellacorn Herder", "Rhasa the Sunderer", "Riven, Broken Blade",
@@ -170,13 +175,33 @@ def battlefield_stats(decks: list[dict]) -> list[dict]:
 
 
 # ---------------------------------------------------------------- assemblage
-def stats_legende(decks_legende, debut=DEBUT_META, min_recents=20, poids_ancien=0.3):
+def reecrire_deck(deck, remplacantes, est_legale_pour):
+    """Copie du deck où chaque carte bannie devient sa première remplaçante observée
+    légale pour la Légende et absente du deck (mêmes exemplaires). Sans remplaçante : retirée."""
+    main = {c: k for c, k in deck["main"].items() if c not in BANNIS}
+    for carte, k in deck["main"].items():
+        if carte not in BANNIS:
+            continue
+        for r in remplacantes.get(carte, []):
+            if r not in main and est_legale_pour(r):
+                main[r] = min(3, k)
+                break
+    return {**deck, "main": main}
+
+
+def stats_legende(decks_legende, debut=DEBUT_META, min_recents=20, poids_ancien=0.3,
+                  remplacantes=None, est_legale_pour=None):
     """Stats d'UNE Légende : decks récents seuls s'il y en a assez, sinon complétés par les anciens
-    (poids poids_ancien). Les cartes bannies sont retirées dans tous les cas."""
+    (poids poids_ancien). Avec `remplacantes` (carte bannie → remplaçantes observées), les cartes bannies
+    des anciens decks sont remplacées au lieu d'être retirées. Les cartes bannies sont retirées dans tous les cas."""
     recents = [d for d in decks_legende if d["date"] >= debut]
     if len(recents) >= min_recents:
         stats = card_stats(recents, debut)
     else:
+        if remplacantes:
+            ok = est_legale_pour or (lambda nom: True)
+            decks_legende = [d if d["date"] >= debut else reecrire_deck(d, remplacantes, ok)
+                             for d in decks_legende]
         stats = card_stats(decks_legende, debut=debut, poids_ancien=poids_ancien)
     return [c for c in stats if c["name"] not in BANNIS]
 
@@ -184,6 +209,13 @@ def stats_legende(decks_legende, debut=DEBUT_META, min_recents=20, poids_ancien=
 def build(debut: str = DEBUT_META, min_recents: int = MIN_RECENTS, poids_ancien: float = POIDS_ANCIEN) -> dict:
     tous = load_decks()
     decks = [d for d in tous if d.get("date", "") >= debut]          # decks récents (depuis le ban)
+    # Remplaçantes observées : avant = début de l'extension → ban ; après = ban → aujourd'hui
+    # (la fenêtre « après » grandit toute seule avec les nouveaux decks).
+    from analyse_ban import remplacantes_observees                  # import ici : analyse_ban importe build_meta
+    from add_deck import load_book, est_legale
+    remplacantes = (remplacantes_observees(tous, (DEBUT_EXTENSION, debut), (debut, "9999-12-31"))
+                    if REMPLACER_BANNIES else {})
+    book = load_book()
     archetypes = []
     for legend, ds in group_archetypes(tous).items():
         recents = [d for d in ds if d["date"] >= debut]
@@ -192,7 +224,8 @@ def build(debut: str = DEBUT_META, min_recents: int = MIN_RECENTS, poids_ancien:
             "legend": legend,
             "label": legend,
             "n_decks": len(recents),                                  # decks récents
-            "cards": stats_legende(ds, debut, min_recents, poids_ancien),
+            "cards": stats_legende(ds, debut, min_recents, poids_ancien, remplacantes,
+                                   lambda nom, lg=legend: est_legale(nom, lg, book)),
             # champs de bataille : decks récents s'il y en a assez, sinon tous (sans pondération)
             "battlefields": battlefield_stats(ds if complement else recents),
         }
