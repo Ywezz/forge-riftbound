@@ -147,13 +147,14 @@ textarea{min-height:110px;resize:vertical}
 
     <div class="card">
       <h2>Sauvegarde et transfert</h2>
-      <p class="small mut" style="margin-top:0">Pour passer ta collection du téléphone au PC (ou l'inverse) : exporte d'un côté, importe de l'autre.</p>
+      <p class="small mut" style="margin-top:0">Pour passer ta collection du téléphone au PC (ou l'inverse) : exporte d'un côté, importe de l'autre. « Importer » lit aussi l'export CSV d'une autre appli de collection (ex. riftbound.gg).</p>
       <div class="row">
         <button class="btn" id="expJson">Exporter (.json)</button>
         <button class="btn" id="expTxt">Copier en texte</button>
         <label class="btn">Importer<input type="file" id="impFile" accept=".json,.txt,application/json,text/plain" hidden></label>
       </div>
       <div id="impAsk" class="row small" style="display:none;margin-top:8px"><span class="grow">Fichier lu. Que faire ?</span><button class="btn sm pri" data-imp="replace">Remplacer ma collection</button><button class="btn sm" data-imp="merge">Additionner</button></div>
+      <p class="small" id="impBad" style="margin:6px 0 0"></p>
       <h3>Données des cartes</h3>
       <p class="small mut" id="dataInfo"></p>
       <p class="small mut">Forge was created under Riot Games' "Legal Jibber Jabber" policy using assets owned by Riot Games. Riot Games does not endorse or sponsor this project.</p>
@@ -308,6 +309,12 @@ function ingestCards(raw, source){
   for(const c of list){ const k=norm(c.name), cur=by.get(k); if(!cur || (cur.alt && !c.alt)) by.set(k,c); }
   S.cards=[...by.values()].sort((a,b)=>a.name.localeCompare(b.name));
   S.byName=new NameMap(S.cards.map(c=>[c.name,c])); S.source=source;
+  // Collection : les noms gardés « en attente » (ex. « Riven - Broken Blade » importé avant que la base connaisse
+  // la carte) passent sous le nom de la base dès qu'elle les connaît.
+  if(S.collection){ let moved=false;
+    for(const [n,k] of Object.entries(S.collection)){ const c=S.byName.get(n);
+      if(c && c.name!==n){ S.collection[c.name]=(S.collection[c.name]||0)+k; delete S.collection[n]; moved=true; } }
+    if(moved) store.set("collection", S.collection); }
   // Codes imprimés de TOUTES les impressions (y compris alternatives) → la carte gardée.
   // « ogn-214a » et « ogn-214 » mènent tous deux à la carte ; l'impression normale passe avant l'alternative.
   // Un même numéro peut désigner deux cartes différentes (promos sur 221 et sur 298) : ce code court
@@ -771,7 +778,37 @@ function parseLines(text){
   }
   return {out,bad};
 }
+/* Export CSV d'autres applis de collection, ex. riftbound.gg : CardId,Normal,Foil,Name,Set.
+   Quantité = somme des colonnes de quantité (Normal + Foil, ou Quantity/Count/Qty).
+   Carte trouvée par son code (CardId), sinon par son nom. Renvoie null si le texte n'est pas un CSV à en-tête. */
+function splitCsv(line){ const out=[]; let cur="", q=false;
+  for(let i=0;i<line.length;i++){ const ch=line[i];
+    if(q){ if(ch==='"'){ if(line[i+1]==='"'){ cur+='"'; i++; } else q=false; } else cur+=ch; }
+    else if(ch==='"') q=true; else if(ch===","||ch===";"){ out.push(cur); cur=""; } else cur+=ch; }
+  out.push(cur); return out.map(x=>x.trim()); }
+function parseCollectionCsv(text){
+  const lines=text.split(/\r?\n/).filter(l=>l.trim()); if(lines.length<2) return null;
+  const head=splitCsv(lines[0]).map(h=>norm(h));
+  const iName=head.findIndex(h=>["name","nom","card name","card"].includes(h));
+  const iCode=head.findIndex(h=>["cardid","card id","id","code","number","collector number"].includes(h));
+  const iQty=head.map((h,i)=>["normal","foil","quantity","qty","count","quantite","nombre"].includes(h)?i:-1).filter(i=>i>=0);
+  if(iQty.length===0 || (iName<0 && iCode<0)) return null;
+  const col={}, bad=[];
+  for(const line of lines.slice(1)){
+    const f=splitCsv(line); const k=iQty.reduce((a,i)=>a+(parseInt(f[i],10)||0),0); if(k<=0) continue;
+    const c=(iCode>=0 && cardByCode(f[iCode].replace(/^([a-z]+)-/i,"$1 "))) || (iName>=0 && findCard(f[iName]));
+    if(c) col[c.name]=(col[c.name]||0)+k;
+    else { bad.push((iName>=0?f[iName]:f[iCode])+(iCode>=0&&iName>=0?` (${f[iCode]})`:""));
+      // gardée sous son nom : elle comptera dès que la base de cartes la connaîtra (ex. Radiance)
+      if(iName>=0 && f[iName]) col[f[iName]]=(col[f[iName]]||0)+k; }
+  }
+  return {col, bad};
+}
 $("#bulkGo").addEventListener("click",()=>{
+  const csv=parseCollectionCsv($("#bulk").value);
+  if(csv){ for(const [n,k] of Object.entries(csv.col)) S.collection[n]=owned(n)+k; saveCol();
+    $("#bulkMsg").innerHTML=`${Object.keys(csv.col).length} carte(s) ajoutée(s) depuis le CSV.`+(csv.bad.length?` <span style="color:var(--bad)">${csv.bad.length} pas encore dans la base de cartes, gardées quand même : ${csv.bad.map(esc).join(" ; ")}</span>`:"");
+    if(!csv.bad.length) $("#bulk").value=""; renderCollection(); return; }
   const {out,bad}=parseLines($("#bulk").value);
   out.forEach(([n,k])=>S.collection[n]=owned(n)+k); saveCol();
   $("#bulkMsg").innerHTML=`${out.length} ligne(s) ajoutée(s).`+(bad.length?` <span style="color:var(--bad)">Non reconnues : ${bad.map(esc).join(" ; ")}</span>`:"");
@@ -781,9 +818,15 @@ $("#expJson").addEventListener("click",()=>download(`collection-riftbound-${new 
 $("#expTxt").addEventListener("click",()=>copyText(Object.entries(S.collection).sort().map(([n,k])=>`${k} ${n}`).join("\n")));
 $("#impFile").addEventListener("change",async e=>{
   const f=e.target.files[0]; if(!f) return; const txt=await f.text(); e.target.value="";
-  let col=null; try{ const j=JSON.parse(txt); col=j.collection||j; }catch(_){ const {out,bad}=parseLines(txt); col={}; out.forEach(([n,k])=>col[n]=(col[n]||0)+k); if(bad.length) toast(bad.length+" ligne(s) non reconnue(s)"); }
+  let col=null; try{ const j=JSON.parse(txt); col=j.collection||j; }catch(_){
+    const csv=parseCollectionCsv(txt);
+    if(csv){ col=csv.col; S._importBad=csv.bad; }
+    else { const {out,bad}=parseLines(txt); col={}; out.forEach(([n,k])=>col[n]=(col[n]||0)+k); S._importBad=bad; }
+    if(S._importBad.length) toast(S._importBad.length+" carte(s) non reconnue(s) : voir sous le bouton Importer"); }
   if(!col||typeof col!=="object") return toast("Fichier non reconnu");
   S._pendingImport=col; $("#impAsk").style.display="flex";
+  $("#impBad").innerHTML=(S._importBad&&S._importBad.length)?`<span style="color:var(--bad)">${Object.keys(col).length} carte(s) lue(s). ${S._importBad.length} pas encore dans la base de cartes, gardées quand même (elles compteront dès que la base les connaîtra) : ${S._importBad.map(esc).join(" ; ")}</span>`:`${Object.keys(col).length} carte(s) lue(s).`;
+  S._importBad=null;
 });
 $("#impAsk").addEventListener("click",e=>{ const a=e.target.dataset.imp; if(!a||!S._pendingImport) return;
   const replace=a==="replace"; if(replace) S.collection={};
