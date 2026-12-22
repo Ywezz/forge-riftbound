@@ -79,12 +79,23 @@ BANNIS = {"Zhonya's Hourglass", "Stellacorn Herder", "Rhasa the Sunderer", "Rive
 
 
 # ---------------------------------------------------------------- à améliorer
-def deck_weight(deck, debut=DEBUT_META, poids_ancien=1.0):
-    """Poids d'un deck : 1 s'il est joué à partir de `debut`, sinon poids_ancien.
-    Avec les valeurs par défaut (poids_ancien=1), tous les decks comptent pareil."""
-    if deck["date"] >= debut:
-        return 1.0
-    return poids_ancien
+def taux_lisse(deck, a=1, b=2):
+    """Taux de victoire lissé : (victoires + a) / (parties + b).
+    Tire les petits échantillons vers 50 % : 3-0 → 80 %, 7-1 → 80 %, 0-0 → 50 %.
+    ⚠️ Usage interne seulement (poids) : un taux de victoire ne doit jamais être affiché ni publié."""
+    v = deck.get("wins") or 0
+    parties = v + (deck.get("losses") or 0) + (deck.get("draws") or 0)
+    return (v + a) / (parties + b)
+
+
+def deck_weight(deck, debut=DEBUT_META, poids_ancien=1.0, alpha=0.0):
+    """Poids d'un deck : 1 s'il est joué à partir de `debut`, sinon poids_ancien,
+    multiplié par taux_lisse ** alpha (alpha = 0 : le bilan ne compte pas).
+    Avec les valeurs par défaut, tous les decks comptent pareil."""
+    w = 1.0 if deck["date"] >= debut else poids_ancien
+    if alpha:
+        w *= taux_lisse(deck) ** alpha
+    return w
 
 
 def group_archetypes(decks: list[dict]) -> dict[str, list[dict]]:
@@ -101,15 +112,16 @@ def group_archetypes(decks: list[dict]) -> dict[str, list[dict]]:
     return groups
 
 
-def card_stats(decks: list[dict], debut: str = DEBUT_META, poids_ancien: float = 1.0) -> list[dict]:
+def card_stats(decks: list[dict], debut: str = DEBUT_META, poids_ancien: float = 1.0,
+               alpha: float = 0.0) -> list[dict]:
     """Taux d'inclusion pondéré et nombre moyen d'exemplaires par carte.
-    Poids de chaque deck : deck_weight(d, debut, poids_ancien). Les decks de poids 0 sont ignorés."""
-    decks = [d for d in decks if deck_weight(d, debut, poids_ancien) > 0]
-    w_total = sum(deck_weight(d, debut, poids_ancien) for d in decks) or 1.0
+    Poids de chaque deck : deck_weight(d, debut, poids_ancien, alpha). Les decks de poids 0 sont ignorés."""
+    decks = [d for d in decks if deck_weight(d, debut, poids_ancien, alpha) > 0]
+    w_total = sum(deck_weight(d, debut, poids_ancien, alpha) for d in decks) or 1.0
     incl: Counter = Counter()
     copies: dict[str, list[tuple[float, int]]] = defaultdict(list)
     for d in decks:
-        w = deck_weight(d, debut, poids_ancien)
+        w = deck_weight(d, debut, poids_ancien, alpha)
         for name, k in d["main"].items():
             incl[name] += w
             copies[name].append((w, int(k)))

@@ -234,6 +234,39 @@ def evaluer_complement(decks, debut, coupure, poids=(0, 0.1, 0.3, 1.0), min_rece
             print(f"   {nom:34} {40*sum(r)/len(r):.1f} cartes / 40")
 
 
+def evaluer_victoires(decks, debut, coupure, alphas=(0, 1, 2, 4), seuil_test=0.6, min_train=20):
+    """Pondérer chaque deck d'entraînement par taux_lisse ** alpha aide-t-il ?
+    Deux groupes de test : tous les decks, et ceux à seuil_test de victoires ou plus.
+    Écart apparié avec alpha = 0 (même deck reconstruit deux fois) et compte +/−/=."""
+    train, test = separer_par_date(decks, debut, coupure)
+    par_legende = defaultdict(list)
+    for d in train:
+        par_legende[d["legend"]].append(d)
+    test = [d for d in test if len(par_legende.get(d["legend"], [])) >= min_train]
+
+    rec = defaultdict(list)                          # alpha → recouvrement de chaque deck de test (même ordre)
+    cache = {}
+    for d in test:
+        for a in alphas:
+            cle = (d["legend"], a)
+            if cle not in cache:
+                cache[cle] = card_stats(par_legende[d["legend"]], alpha=a)
+            deck = construire_deck(cache[cle], {}, 0, champion=d.get("champion"))
+            rec[a].append(recouvrement(deck, d["main"]))
+
+    gagnants = [i for i, d in enumerate(test) if (d.get("win_rate") or 0) >= seuil_test]
+    print(f"\nPondération par le taux de victoire lissé ** alpha ({len(test)} decks de test)")
+    for titre, idx in (("tous les decks", list(range(len(test)))),
+                       (f"decks à ≥ {seuil_test:.0%} de victoires", gagnants)):
+        print(f"  {titre} ({len(idx)}) :")
+        for a in alphas:
+            r = [rec[a][i] for i in idx]
+            e = [rec[a][i] - rec[0][i] for i in idx]
+            plus = sum(1 for x in e if x > 1e-9); moins = sum(1 for x in e if x < -1e-9)
+            print(f"    alpha={a:<3} {40 * sum(r) / len(r):5.2f} cartes / 40   "
+                  f"écart {40 * sum(e) / len(e):+5.2f}   +/-/= {plus}/{moins}/{len(e) - plus - moins}")
+
+
 if __name__ == "__main__":
     D = load_decks()
     A = dict(debut="2026-11-23", coupure="2026-12-01")
@@ -243,3 +276,4 @@ if __name__ == "__main__":
     evaluer_par_legende(D, **A, lam=0.5)
     evaluer_par_legende(D, **A, lam=1.0)
     evaluer_complement(D, **A)
+    evaluer_victoires(D, **A)
