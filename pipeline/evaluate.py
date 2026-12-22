@@ -9,6 +9,7 @@ Méthode (choix de Flo) — option A, méta propre après le ban du 23/11/2026 :
 
 Usage :  python pipeline/evaluate.py
 """
+import random
 from collections import defaultdict
 from build_meta import load_decks, card_stats, synergies, stats_legende, BANNIS
 from add_deck import load_book, est_legale
@@ -267,6 +268,81 @@ def evaluer_victoires(decks, debut, coupure, alphas=(0, 1, 2, 4), seuil_test=0.6
                   f"écart {40 * sum(e) / len(e):+5.2f}   +/-/= {plus}/{moins}/{len(e) - plus - moins}")
 
 
+def construire_collection(stats, collection, champion=None, taille=40, ordre="appli", rng=None):
+    """Mode « Ma collection » de l'appli, budget 0 (Cerveau.construire dans index.html) :
+      1. deck idéal (construire_deck, λ=0) ;
+      2. on garde les exemplaires possédés de chaque carte idéale ;
+      3. on comble les trous avec les autres cartes possédées :
+         ordre="appli"  → cartes de tournoi d'abord, de la plus jouée à la moins jouée (comme l'appli) ;
+         ordre="hasard" → dans un ordre aléatoire (référence).
+    collection : carte → exemplaires possédés."""
+    ideal = construire_deck(stats, {}, 0, champion=champion, taille=taille)
+    deck = {}
+    for c, k in ideal.items():
+        own = min(collection.get(c, 0), k)
+        if own > 0:
+            deck[c] = own
+    rang = {c["name"]: i for i, c in enumerate(stats)}           # ordre de meta.json
+    autres = [c for c in collection if collection[c] > 0]
+    if ordre == "appli":
+        # cartes de tournoi d'abord (par inclusion), puis les autres (l'appli les classe par heuristique)
+        autres.sort(key=lambda c: (c not in rang, rang.get(c, 0), c))
+    else:
+        autres.sort()
+        (rng or random).shuffle(autres)
+    for c in autres:
+        n = sum(deck.values())
+        if n >= taille:
+            break
+        have = deck.get(c, 0)
+        can = min(collection[c] - have, 3 - have, taille - n)
+        if can > 0:
+            deck[c] = have + can
+    return deck
+
+
+def evaluer_collection(decks, debut, coupure, manquantes=(0, 5, 10), n_bruit=150, graine=0, min_train=20):
+    """Le mode collection comble-t-il bien les trous ?
+    Pour chaque deck de test : collection = vrai deck − k cartes retirées en entier (jamais le Champion)
+    + n_bruit autres cartes légales (1 à 3 exemplaires), tirées au hasard. On compare :
+      appli   : construire_collection(ordre="appli")
+      hasard  : mêmes cartes gardées, trous comblés au hasard
+      plafond : toutes les cartes du vrai deck encore possédées (meilleur score possible)
+    Résumé : part des trous bien comblés = (appli − hasard) / (plafond − hasard)."""
+    rng = random.Random(graine)                                   # graine fixée : résultats reproductibles
+    train, test = separer_par_date(decks, debut, coupure)
+    par_legende = defaultdict(list)
+    for d in train:
+        par_legende[d["legend"]].append(d)
+    test = [d for d in test if len(par_legende.get(d["legend"], [])) >= min_train]
+
+    book = load_book()
+    vues = sorted({c for d in train for c in d["main"]} - BANNIS)  # cartes vues en tournoi (noms canoniques)
+    legales, stats_cache = {}, {}
+    print(f"\nMode collection ({len(test)} decks de test, bruit {n_bruit} cartes, graine {graine})")
+    print(f"{'manquantes':>10} {'appli':>7} {'hasard':>7} {'plafond':>8} {'trous bien comblés':>19}")
+    for k in manquantes:
+        r = defaultdict(list)
+        for d in test:
+            lg, vrai, champ = d["legend"], d["main"], d.get("champion")
+            if lg not in stats_cache:
+                stats_cache[lg] = card_stats(par_legende[lg])
+                legales[lg] = [c for c in vues if est_legale(c, lg, book)]
+            retirables = sorted(c for c in vrai if c != champ)
+            retirees = set(rng.sample(retirables, min(k, len(retirables))))
+            collection = {c: n for c, n in vrai.items() if c not in retirees}
+            bruit = [c for c in legales[lg] if c not in vrai]
+            for c in rng.sample(bruit, min(n_bruit, len(bruit))):
+                collection[c] = rng.randint(1, 3)
+            r["appli"].append(recouvrement(construire_collection(stats_cache[lg], collection, champ), vrai))
+            r["hasard"].append(recouvrement(
+                construire_collection(stats_cache[lg], collection, champ, ordre="hasard", rng=rng), vrai))
+            r["plafond"].append(sum(min(collection.get(c, 0), n) for c, n in vrai.items()) / 40)
+        m = {nom: 40 * sum(v) / len(v) for nom, v in r.items()}
+        part = (m["appli"] - m["hasard"]) / (m["plafond"] - m["hasard"]) if m["plafond"] > m["hasard"] else float("nan")
+        print(f"{k:>10} {m['appli']:>7.1f} {m['hasard']:>7.1f} {m['plafond']:>8.1f} {part:>18.0%}")
+
+
 if __name__ == "__main__":
     D = load_decks()
     A = dict(debut="2026-11-23", coupure="2026-12-01")
@@ -277,3 +353,5 @@ if __name__ == "__main__":
     evaluer_par_legende(D, **A, lam=1.0)
     evaluer_complement(D, **A)
     evaluer_victoires(D, **A)
+    evaluer_collection(D, **A)
+    evaluer_collection(D, **A, graine=1)          # autre tirage : les résultats doivent être proches

@@ -418,6 +418,12 @@ function legalForLegend(c, legend){
   return true;
 }
 
+/* Rang d'une carte dans meta.json (ordre de card_stats en Python) : départage les égalités comme evaluate.py. */
+const _rangs=new WeakMap();
+function rangMeta(arch,c){ if(!arch) return 1e9; let m=_rangs.get(arch);
+  if(!m){ m=new Map(arch.cards.map((e,i)=>[norm(e.name),i])); _rangs.set(arch,m); }
+  const i=m.get(norm(c.name)); return i===undefined?1e9:i; }
+
 /* Arrondi « au pair » comme round() en Python (2,5 → 2 ; 1,5 → 2) : même nombre d'exemplaires que evaluate.py. */
 const roundPair = x => { const f=Math.floor(x), d=x-f; return d>0.5||(d===0.5&&f%2===1) ? f+1 : f; };
 
@@ -508,9 +514,7 @@ const Cerveau = {
        les cartes vues en tournoi, de la plus jouée à la moins jouée ; l'heuristique ne sert qu'à compléter
        s'il manque des cartes pour arriver à 40. Sans stats : heuristique seule (avec un frein sur la courbe). */
     // À égalité, l'ordre de meta.json (celui de card_stats en Python), pour retrouver exactement le deck évalué.
-    const rang=new Map((arch?arch.cards:[]).map((e,i)=>[norm(e.name),i]));
-    const r=x=>rang.has(norm(x.c.name))?rang.get(norm(x.c.name)):1e9;
-    scored.sort((a,b)=>(a.src==="meta"?0:1)-(b.src==="meta"?0:1) || b.s-a.s || r(a)-r(b));
+    scored.sort((a,b)=>(a.src==="meta"?0:1)-(b.src==="meta"?0:1) || b.s-a.s || rangMeta(arch,a.c)-rangMeta(arch,b.c));
     const deck=[]; let n=0; const curve={};
     const push=(x,k)=>{ const take=Math.min(k, MAX_COPIES, MAIN_SIZE-n); if(take<=0) return;
       const cur=deck.find(d=>d.name===x.c.name);
@@ -563,7 +567,7 @@ const Cerveau = {
         const arch=ideal.arch;
         const subs=S.cards.filter(c=>legalForLegend(c,ctx.legend)&&!ctx.banned.has(c.name)&&owned(c.name)>0)
           .map(c=>({c,...this.scoreCard(c,ctx,arch)}))
-          .sort((a,b)=>(a.src==="meta"?0:1)-(b.src==="meta"?0:1) || b.s-a.s);   // cartes de tournoi d'abord, comme ideal()
+          .sort((a,b)=>(a.src==="meta"?0:1)-(b.src==="meta"?0:1) || b.s-a.s || rangMeta(arch,a.c)-rangMeta(arch,b.c));   // cartes de tournoi d'abord, comme ideal()
         for(const x of subs){
           if(n>=MAIN_SIZE) break;
           const cur=main.find(m=>m.name===x.c.name); const have=cur?cur.count:0;
