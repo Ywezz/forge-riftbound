@@ -928,13 +928,15 @@ $("#feasList").addEventListener("click",e=>{ const b=e.target.closest("button[da
   saveSettings(); renderBuild(); toast("Légende choisie : "+b.dataset.feas); });
 
 /* ----- Deck ----- */
-function groupOf(c){ return isChampionUnit(c)?"Champions":isUnit(c)?"Unités":/spell/.test(T(c))?"Sorts":/gear/.test(T(c))?"Équipements":"Autres"; }
+/* Le Champion choisi (celui de la Légende) est à part. Les autres unités « Champion » sont des unités comme les autres
+   pour la construction : un deck peut en jouer (les decks LeBlanc de tournoi jouent souvent Vi et Karthus). */
+function groupOf(c, d){ return d && d.champion && norm(c.name)===norm(d.champion)?"Champion choisi":isChampionUnit(c)?"Autres champions (unités)":isUnit(c)?"Unités":/spell/.test(T(c))?"Sorts":/gear/.test(T(c))?"Équipements":"Autres"; }
 function renderDeck(){
   const d=S.deck, box=$("#deckMain");
   if(!d){ box.innerHTML='<div class="empty">Aucun deck pour l\'instant. Va dans <b>Construire</b>.</div>'; return; }
   const legal = d.total===MAIN_SIZE;
-  const groups={}; d.main.forEach(m=>{ const c=S.byName.get(m.name); (groups[groupOf(c)] ||= []).push({m,c}); });
-  const order=["Champions","Unités","Sorts","Équipements","Autres"];
+  const groups={}; d.main.forEach(m=>{ const c=S.byName.get(m.name); (groups[groupOf(c,d)] ||= []).push({m,c}); });
+  const order=["Champion choisi","Autres champions (unités)","Unités","Sorts","Équipements","Autres"];
   let h=`<div class="card"><div class="row"><div class="grow"><h2 style="margin:0">${esc(d.legend)}</h2>
     <div class="small mut">Champion : ${esc(d.champion||"—")} · ${d.mode==="libre"?"sans contrainte":"ma collection"+(d.budget?` + ${d.budget} € max`:"")}</div></div></div>
     <div class="kpis" style="margin-top:10px">
