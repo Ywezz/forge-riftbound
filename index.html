@@ -562,7 +562,8 @@ const Cerveau = {
       if(n<MAIN_SIZE){
         const arch=ideal.arch;
         const subs=S.cards.filter(c=>legalForLegend(c,ctx.legend)&&!ctx.banned.has(c.name)&&owned(c.name)>0)
-          .map(c=>({c,...this.scoreCard(c,ctx,arch)})).sort((a,b)=>b.s-a.s);
+          .map(c=>({c,...this.scoreCard(c,ctx,arch)}))
+          .sort((a,b)=>(a.src==="meta"?0:1)-(b.src==="meta"?0:1) || b.s-a.s);   // cartes de tournoi d'abord, comme ideal()
         for(const x of subs){
           if(n>=MAIN_SIZE) break;
           const cur=main.find(m=>m.name===x.c.name); const have=cur?cur.count:0;
