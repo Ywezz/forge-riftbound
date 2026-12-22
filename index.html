@@ -139,7 +139,7 @@ textarea{min-height:110px;resize:vertical}
 
     <div class="card">
       <h2>Ajout rapide</h2>
-      <p class="small mut" style="margin-top:0">Une carte par ligne, par exemple <code>3 Master Yi, Honed</code> ou <code>Blind Monk x2</code>. Pratique après une ouverture de boosters.</p>
+      <p class="small mut" style="margin-top:0">Une carte par ligne, par son nom ou par le <b>code imprimé en bas de la carte</b> (extension + numéro) : <code>3 Master Yi, Honed</code>, <code>Blind Monk x2</code>, <code>OGN 214</code>, <code>2 UNL-116</code>. Pratique après une ouverture de boosters.</p>
       <textarea id="bulk" placeholder="2 Nom de carte&#10;Nom de carte x3"></textarea>
       <div class="row" style="margin-top:8px"><button class="btn pri" id="bulkGo">Ajouter à ma collection</button></div>
       <p class="small" id="bulkMsg"></p>
@@ -296,6 +296,7 @@ function normApi(x){
     domains:cl.domain||[], energy:at.energy, power:at.power, might:at.might,
     text:(x.text&&x.text.plain)||"", tags:x.tags||[], set:(x.set&&x.set.label)||"", setId:(x.set&&x.set.set_id)||"",
     img:(x.media&&x.media.image_url)||"", signature:false, alt:variant, isNew:!!x.new,
+    code:(x.riftbound_id||"").toLowerCase(),  // ex. "ogn-214-298", "unl-116a-219" (extension-numéro-total)
     provisional:!!md.provisional };  // carte déduite des decklists (data/cards_extra.json), en attendant Riftcodex
 }
 // Accepte : liste brute de l'API, {items:[...]}, ou liste déjà normalisée.
@@ -307,6 +308,19 @@ function ingestCards(raw, source){
   for(const c of list){ const k=norm(c.name), cur=by.get(k); if(!cur || (cur.alt && !c.alt)) by.set(k,c); }
   S.cards=[...by.values()].sort((a,b)=>a.name.localeCompare(b.name));
   S.byName=new NameMap(S.cards.map(c=>[c.name,c])); S.source=source;
+  // Codes imprimés de TOUTES les impressions (y compris alternatives) → la carte gardée.
+  // « ogn-214a » et « ogn-214 » mènent tous deux à la carte ; l'impression normale passe avant l'alternative.
+  // Un même numéro peut désigner deux cartes différentes (promos sur 221 et sur 298) : ce code court
+  // est alors ambigu (null) et il faut écrire le total, ex. « OPP 183/221 ».
+  S.codes=new Map();
+  // (« Rogue Assassin » et « Akali - Rogue Assassin » sont la même Légende sous deux noms : on garde le nom complet.)
+  const meme=(a,b)=>{ const x=norm(a.name), y=norm(b.name); return x.endsWith(" "+y)?a : y.endsWith(" "+x)?b : null; };
+  const put=(k,card)=>{ const cur=S.codes.get(k); if(cur===undefined) S.codes.set(k,card);
+    else if(cur && cur!==card) S.codes.set(k, meme(cur,card)); };
+  for(const c of list){ const m=c.code.match(/^([a-z0-9]+)-0*(\d+)([a-z*]?)(?:-(\d+))?/); if(!m) continue;
+    const kept=by.get(norm(c.name)); if(!kept) continue;
+    const [,set,num,suf,tot]=m;
+    for(const k of [`${set}-${num}`, `${set}-${num}${suf}`, tot&&`${set}-${num}/${tot}`, tot&&`${set}-${num}${suf}/${tot}`]) if(k) put(k,kept); }
 }
 async function fetchJson(url, ms=15000){
   const ctl=new AbortController(); const t=setTimeout(()=>ctl.abort(),ms);
@@ -731,7 +745,15 @@ let qT; $("#q").addEventListener("input",()=>{clearTimeout(qT); qT=setTimeout(re
 $("#typeFilter").addEventListener("change",renderCollection);
 $("#colFilter").addEventListener("click",e=>{ const b=e.target.closest("button"); if(!b) return; S.colFilter=b.dataset.f; $$("#colFilter button").forEach(x=>x.classList.toggle("on",x===b)); renderCollection(); });
 
+/* Code imprimé sur la carte : extension + numéro, ex. « OGN-214 », « ogn 214 », « UNL 116a ». */
+function cardByCode(txt){
+  const m=txt.trim().toLowerCase().match(/^([a-z]{2,4})\s*[-\s#]?\s*0*(\d{1,3})([a-z*]?)(?:\s*\/\s*(\d{1,3}))?$/); if(!m||!S.codes) return null;
+  const [,set,num,suf,tot]=m, t=tot?"/"+tot:"";
+  for(const k of [`${set}-${num}${suf}${t}`, `${set}-${num}${t}`]) if(S.codes.has(k)) return S.codes.get(k);
+  return null;
+}
 function findCard(txt){
+  const byCode=cardByCode(txt); if(byCode) return byCode;
   const t=norm(txt); if(!t) return null;
   let c=S.cards.find(c=>norm(c.name)===t); if(c) return c;
   const sw=S.cards.filter(c=>norm(c.name).startsWith(t)); if(sw.length===1) return sw[0];
