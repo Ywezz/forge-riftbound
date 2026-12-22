@@ -72,6 +72,11 @@ POIDS_ANCIEN = 0.1
 # Remplacer les cartes bannies des anciens decks par les remplaçantes observées (analyse_ban.py) ?
 # Mesuré : pas de gain (32,2 cartes / 40 contre 32,4 sans, sur les 33 decks de test concernés) → désactivé.
 REMPLACER_BANNIES = False
+# Poids de chaque deck × taux_lisse ** ALPHA_VICTOIRES (les decks qui gagnent comptent plus).
+# Mesuré (evaluate.py, evaluer_victoires) : +0,25 carte / 40 sur 183 decks de test (55 mieux, 29 moins bien),
+# alors qu'alpha = 16 fait moins bien. Choisi parmi 6 valeurs testées : « modéré aide », pas « 4 est optimal ».
+# Appliqué seulement aux Légendes avec au moins MIN_RECENTS decks récents (voir stats_legende).
+ALPHA_VICTOIRES = 4
 
 # Cartes bannies le 23/11/2026 (liste confirmée par Flo).
 BANNIS = {"Zhonya's Hourglass", "Stellacorn Herder", "Rhasa the Sunderer", "Riven, Broken Blade",
@@ -202,23 +207,26 @@ def reecrire_deck(deck, remplacantes, est_legale_pour):
 
 
 def stats_legende(decks_legende, debut=DEBUT_META, min_recents=20, poids_ancien=0.3,
-                  remplacantes=None, est_legale_pour=None):
+                  remplacantes=None, est_legale_pour=None, alpha=0.0):
     """Stats d'UNE Légende : decks récents seuls s'il y en a assez, sinon complétés par les anciens
     (poids poids_ancien). Avec `remplacantes` (carte bannie → remplaçantes observées), les cartes bannies
     des anciens decks sont remplacées au lieu d'être retirées. Les cartes bannies sont retirées dans tous les cas."""
     recents = [d for d in decks_legende if d["date"] >= debut]
     if len(recents) >= min_recents:
-        stats = card_stats(recents, debut)
+        stats = card_stats(recents, debut, alpha=alpha)
     else:
         if remplacantes:
             ok = est_legale_pour or (lambda nom: True)
             decks_legende = [d if d["date"] >= debut else reecrire_deck(d, remplacantes, ok)
                              for d in decks_legende]
+        # alpha seulement pour les Légendes avec assez de decks récents : sur les petites Légendes,
+        # alpha = 4 fait moins bien (30,0 cartes / 40 contre 30,4 sur 101 decks de test) — trop peu de decks à pondérer.
         stats = card_stats(decks_legende, debut=debut, poids_ancien=poids_ancien)
     return [c for c in stats if c["name"] not in BANNIS]
 
 
-def build(debut: str = DEBUT_META, min_recents: int = MIN_RECENTS, poids_ancien: float = POIDS_ANCIEN) -> dict:
+def build(debut: str = DEBUT_META, min_recents: int = MIN_RECENTS, poids_ancien: float = POIDS_ANCIEN,
+          alpha: float = ALPHA_VICTOIRES) -> dict:
     tous = load_decks()
     decks = [d for d in tous if d.get("date", "") >= debut]          # decks récents (depuis le ban)
     # Remplaçantes observées : avant = début de l'extension → ban ; après = ban → aujourd'hui
@@ -237,7 +245,7 @@ def build(debut: str = DEBUT_META, min_recents: int = MIN_RECENTS, poids_ancien:
             "label": legend,
             "n_decks": len(recents),                                  # decks récents
             "cards": stats_legende(ds, debut, min_recents, poids_ancien, remplacantes,
-                                   lambda nom, lg=legend: est_legale(nom, lg, book)),
+                                   lambda nom, lg=legend: est_legale(nom, lg, book), alpha),
             # champs de bataille : decks récents s'il y en a assez, sinon tous (sans pondération)
             "battlefields": battlefield_stats(ds if complement else recents),
         }
