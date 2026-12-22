@@ -26,11 +26,12 @@ data/cards.json   cartes brutes de l'API Riftcodex (généré, ne pas éditer à
 data/meta.json    statistiques de tournoi (généré par build_meta.py) — PRIVÉ, ignoré par git ici
 data/decks/       decklists de tournoi en entrée (format décrit en tête de build_meta.py) — PRIVÉ, ignoré par git ici
 pipeline/fetch_decks.py  decklists via l'API TopDeck.gg (secret TOPDECK_API_KEY), un fichier data/decks/topdeck_<date>_<TID>.json par tournoi
+pipeline/fetch_prices.py prix du marché TCGplayer via tcgcsv.com (1 synchro/jour max, User-Agent identifié, jamais depuis le navigateur), convertis en € → data/prices.json (privé). Cardmarket bloque les robots d'Anthropic : ne pas l'utiliser.
 pipeline/infer_cards.py  cartes provisoires déduites des decks → data/cards_extra.json (privé) ; l'appli et add_deck.py les ajoutent à cards.json
 pipeline/add_deck.py   saisie manuelle des decklists (texte → JSON vérifié, noms de cartes canoniques) ; --verifier revérifie data/decks/
 pipeline/         scripts Python, bibliothèque standard uniquement pour l'instant
 .github/workflows/update-data.yml   tourne chaque jour : fetch_cards.py, commit data/cards.json
-Dépôt privé Ywezz/forge-data : secret TOPDECK_API_KEY, robot quotidien qui récupère ce code, lance fetch_decks.py, infer_cards.py puis build_meta.py, et commit decks + meta.json + cards_extra.json + topdeck_cards.json en privé
+Dépôt privé Ywezz/forge-data : secret TOPDECK_API_KEY, robot quotidien qui récupère ce code, lance fetch_decks.py, infer_cards.py puis build_meta.py, et commit decks + meta.json + cards_extra.json + topdeck_cards.json + prices.json en privé
 ```
 
 Flux : API Riftcodex → `fetch_cards.py` → `data/cards.json` ; API TopDeck.gg → `fetch_decks.py` (+ saisie manuelle `add_deck.py`) → `data/decks/` → `build_meta.py` → `data/meta.json` ; l'appli lit les deux. Si un champ `score` existe pour une carte dans `meta.json`, l'appli l'utilise à la place du taux d'inclusion. Les synergies sont **par Légende** (choix de Flo) : `"synergies": {"Légende": {"Carte A": [["Carte B", lift], ...]}}`, listes triées par lift décroissant ; l'appli les lit avec `synergiesOf()`.

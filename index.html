@@ -364,6 +364,12 @@ async function loadMeta(){
   try{ S.meta=await fetchJson("data/meta.json",8000); S.metaSource="data/meta.json"+(S.meta.since?", decks joués depuis le "+new Date(S.meta.since).toLocaleDateString("fr-FR"):""); return; }catch(e){}
   if(S.demo){ S.meta=DEMO.meta(); S.metaSource="démo"; }
 }
+async function loadPrices(){
+  try{ const j=await fetchJson("data/prices.json",6000);
+       const t=new Map(Object.entries(j.prices||{}).map(([n,v])=>[norm(n),v])); S.prices={get:n=>t.get(norm(n))};
+       S.pricesSource=`prix TCGplayer du ${new Date(j.source_updated||j.generated).toLocaleDateString("fr-FR")}, convertis à ${String(j.taux_usd_eur).replace(".",",")} € pour 1 $`; }
+  catch(_){ S.prices=null; S.pricesSource=""; }
+}
 
 /* ---------- Données de démo (fictives, uniquement si rien d'autre n'est disponible) ---------- */
 const DEMO = {
@@ -481,10 +487,11 @@ function rolesOf(c){
 const KEYWORDS=["assault","shield","tank","accelerate","ganking","deflect","hidden","legion","vision","deathknell","temporary","reaction","action","stun","channel","recall","buff"];
 const kwOf = c => KEYWORDS.filter(k=>new RegExp("\\b"+k+"\\b","i").test(c.text||""));
 
-/* Prix : meta.prices (€) si le pipeline les fournit, sinon estimation grossière par rareté. */
+/* Prix : data/prices.json (prix du marché TCGplayer convertis en €, privé, seulement en local), ou meta.prices,
+   sinon estimation grossière par rareté. */
 const RARITY_EUR={common:.1,uncommon:.3,rare:1.5,epic:6,showcase:25,promo:3,overnumbered:20};
 function priceOf(c){
-  const p = S.meta && S.meta.prices && S.meta.prices[c.name];
+  const p = (S.prices && S.prices.get(c.name)) ?? (S.meta && S.meta.prices && S.meta.prices[c.name]);
   if(typeof p==="number") return {v:p, est:false};
   return {v:RARITY_EUR[c.rarity] ?? 1, est:true};
 }
@@ -696,10 +703,10 @@ function archDecks(arch){
 }
 const hasRealMeta = () => !!(S.meta && !S.demo && S.meta.n_decks);
 function setStatus(){
-  const m = S.meta ? ` · méta : ${S.metaSource}` : " · pas de données de tournoi";
+  const m = (S.meta ? ` · méta : ${S.metaSource}` : " · pas de données de tournoi")+(S.prices?` · ${S.pricesSource}`:"");
   $("#status").innerHTML = `${S.cards.length} cartes (${esc(S.source)})<br>${esc(m.replace(/^ · /,""))}`
     + (hasRealMeta() ? `<br><span class="small">${TOPDECK_CREDIT}</span>` : "");
-  $("#dataInfo").innerHTML = esc(`${S.cards.length} cartes chargées depuis : ${S.source}. ${S.meta ? "Statistiques de tournoi : "+S.metaSource+(S.meta.generated?" (générées le "+new Date(S.meta.generated).toLocaleDateString("fr-FR")+")":"")+"." : "Aucune statistique de tournoi : elles restent privées (voir « Données et conformité » dans le README), l'appli choisit donc par heuristique."}`)
+  $("#dataInfo").innerHTML = esc(`${S.cards.length} cartes chargées depuis : ${S.source}. ${S.meta ? "Statistiques de tournoi : "+S.metaSource+(S.meta.generated?" (générées le "+new Date(S.meta.generated).toLocaleDateString("fr-FR")+")":"")+"." : "Aucune statistique de tournoi : elles restent privées (voir « Données et conformité » dans le README), l'appli choisit donc par heuristique."} ${S.prices?"Prix : "+S.pricesSource+" (données TCGplayer via tcgcsv.com)." : "Prix : estimation selon la rareté (les vrais prix restent dans les données privées)."}`)
     + (hasRealMeta() ? ` Decklists de tournoi : ${TOPDECK_CREDIT}.` : "");
   const b=$("#demoBanner");
   if(S.demo){ b.style.display="block"; b.innerHTML="<b>Mode démo</b> : les cartes de l'API n'ont pas pu être chargées ici, donc l'appli utilise des cartes et statistiques <b>fictives</b> pour montrer son fonctionnement. Une fois en ligne (GitHub Pages) avec le pipeline, ce seront les vraies cartes Riftbound."; }
@@ -921,7 +928,7 @@ function afficherFaisabilite(){
       <button class="btn sm" data-feas="${esc(r.lg.name)}" data-champ="${esc(r.champ||"")}">Choisir</button></div>`).join("")
     + `<p class="mut" style="margin:6px 0 0">Classement selon ta collection, pas selon la force des Légendes.`
     + (exclues?` ${exclues} Légende(s) avec moins de ${FEAS_MIN_DECKS} decks récents ne sont pas classées (deck idéal trop peu fiable).`:"")
-    + (res.slice(0,8).some(r=>r.est)?" * prix estimés selon la rareté.":"")+`</p>`;
+    + (res.slice(0,8).some(r=>r.est)?" * prix estimés selon la rareté (pas de prix réel pour ces cartes).":"")+`</p>`;
 }
 $("#feasList").addEventListener("click",e=>{ const b=e.target.closest("button[data-feas]"); if(!b) return;
   S.settings.legend=b.dataset.feas; S.settings.champ=b.dataset.champ; S.settings.mode="collection"; S.settings.pivot="";
@@ -1053,7 +1060,7 @@ function renderLearn(){
 
 /* ----- Démarrage ----- */
 (async function init(){
-  await loadCards(); await loadMeta(); setStatus(); renderCollection();
+  await loadCards(); await loadMeta(); await loadPrices(); setStatus(); renderCollection();
   if("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(()=>{});
 })();
 </script>

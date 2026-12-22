@@ -9,3 +9,4 @@ data/cards_extra.json
 data/topdeck_cards.json
 data/decks/*
 !data/decks/.gitkeep
+data/prices.json
