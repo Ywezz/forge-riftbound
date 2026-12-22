@@ -169,6 +169,12 @@ textarea{min-height:110px;resize:vertical}
     <div id="buildLayout">
       <div>
         <div class="card">
+          <h2>Quelle Légende avec ma collection ?</h2>
+          <p class="small mut" style="margin-top:0">Classe les Légendes selon la part du deck idéal que tu possèdes déjà, et le coût pour le compléter.</p>
+          <button class="btn" id="feasGo">Classer les Légendes</button>
+          <div id="feasList" class="small" style="margin-top:8px"></div>
+        </div>
+        <div class="card">
           <h2>1. Point de départ</h2>
           <label class="small mut">Légende</label>
           <select id="legendSel"></select>
@@ -811,6 +817,50 @@ function build(){
   $("#buildMsg").textContent=""; show("deck");
 }
 $("#buildGo").addEventListener("click",build);
+
+/* ----- Quelle Légende avec ma collection ? -----
+   Pour chaque Légende avec assez de decks récents : mode collection à 0 € → proximité avec le deck idéal,
+   et coût estimé pour le compléter (exemplaires manquants + la Légende si elle n'est pas possédée).
+   Classement selon la collection seulement : on n'affiche jamais quelle Légende est la plus forte. */
+const FEAS_MIN_DECKS = 20;      // même seuil que MIN_RECENTS dans build_meta.py
+function faisabilite(){
+  const res=[]; let exclues=0;
+  for(const lg of S.cards.filter(isLegend)){
+    const arch=Cerveau.archetypeFor(lg);
+    if(!arch) continue;
+    if((arch.n_decks||0)<FEAS_MIN_DECKS){ exclues++; continue; }
+    const champs=S.cards.filter(c=>isChampionUnit(c)&&matchesLegend(c,lg)&&legalForLegend(c,lg));
+    const incl=c=>{ const e=arch.cards.find(x=>norm(x.name)===norm(c.name)); return e?e.inclusion:0; };
+    champs.sort((a,b)=>(owned(b.name)>0)-(owned(a.name)>0) || incl(b)-incl(a));
+    const ctx={legend:lg, champion:champs[0]||null, pivot:"", mode:"collection", budget:0, locked:new Set(), banned:S.banned};
+    const d=Cerveau.construire(ctx);
+    const manq=d.missingAfter||[];
+    let cout=manq.reduce((a,b)=>a+b.k*b.unit,0), est=manq.some(b=>b.est);
+    if(!owned(lg.name)){ const p=priceOf(lg); cout+=p.v; est=est||p.est; }
+    res.push({lg, champ:ctx.champion&&ctx.champion.name, prox:d.proximity||0, cout, est,
+              manquent:manq.reduce((a,b)=>a+b.k,0)+(owned(lg.name)?0:1)});
+  }
+  res.sort((a,b)=>b.prox-a.prox || a.cout-b.cout);
+  return {res, exclues};
+}
+$("#feasGo").addEventListener("click",()=>{
+  if(!Object.keys(S.collection).length){ $("#feasList").innerHTML='<p class="mut">Ta collection est vide : ajoute tes cartes dans l\'onglet Collection.</p>'; return; }
+  $("#feasList").innerHTML='<p class="mut">Calcul…</p>';
+  setTimeout(()=>afficherFaisabilite(),20);      // laisse le navigateur afficher « Calcul… » (≈ 1 s)
+});
+function afficherFaisabilite(){
+  const {res, exclues}=faisabilite();
+  if(!res.length){ $("#feasList").innerHTML='<p class="mut">Pas assez de données de tournoi pour classer les Légendes.</p>'; return; }
+  $("#feasList").innerHTML=res.slice(0,8).map(r=>`<div class="item">
+      <span class="grow"><b>${esc(r.lg.name)}</b><br><span class="mut">${Math.round(r.prox*100)} % du deck idéal · ${r.manquent} carte(s) à acheter · ${eur(r.cout)}${r.est?"*":""}</span></span>
+      <button class="btn sm" data-feas="${esc(r.lg.name)}" data-champ="${esc(r.champ||"")}">Choisir</button></div>`).join("")
+    + `<p class="mut" style="margin:6px 0 0">Classement selon ta collection, pas selon la force des Légendes.`
+    + (exclues?` ${exclues} Légende(s) avec moins de ${FEAS_MIN_DECKS} decks récents ne sont pas classées (deck idéal trop peu fiable).`:"")
+    + (res.slice(0,8).some(r=>r.est)?" * prix estimés selon la rareté.":"")+`</p>`;
+}
+$("#feasList").addEventListener("click",e=>{ const b=e.target.closest("button[data-feas]"); if(!b) return;
+  S.settings.legend=b.dataset.feas; S.settings.champ=b.dataset.champ; S.settings.mode="collection"; S.settings.pivot="";
+  saveSettings(); renderBuild(); toast("Légende choisie : "+b.dataset.feas); });
 
 /* ----- Deck ----- */
 function groupOf(c){ return isChampionUnit(c)?"Champions":isUnit(c)?"Unités":/spell/.test(T(c))?"Sorts":/gear/.test(T(c))?"Équipements":"Autres"; }
